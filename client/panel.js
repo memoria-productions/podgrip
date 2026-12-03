@@ -5,7 +5,7 @@
  *   2. reads the timecode on the footage and the F6 WAVs and syncs them (lib/assembly.js, in Node)
  *   3. writes <show>_<ep>_assembly.xml next to the project (the show's name is the project file's, before the number)
  *   4. imports it into a PodGrip bin with no dialog (host: PG.importXml)
- *   5. puts the show LUT on the cameras in the nests, if that's ticked (host: PG.applyLut)
+ *   5. the show LUT, if that's ticked, is in that XML: Lumetri Color on every camera clip in the nests (engine/lumetri.js)
  * and then says the one step left: make <ep>_mc from the nests.
  */
 (function () {
@@ -34,7 +34,7 @@
     return new Promise(function (resolve, reject) {
       if (!inPremiere) return reject(new Error("Not running inside Premiere Pro."));
       cs.evalScript(call, function (res) {
-        if (!res || /^EvalScript error/.test(res)) return reject(new Error("Premiere script error in " + fn + ". Is host.jsx loaded?"));
+        if (!res || /^EvalScript error/.test(res)) return reject(new Error("Premiere script error in " + fn + (res ? " (" + String(res).slice(0, 200) + ")" : "") + ". If every step fails like this, host.jsx isn't loaded: close and reopen the panel."));
         var o;
         try { o = JSON.parse(res); } catch (e) { return reject(new Error("Unexpected reply from Premiere: " + String(res).slice(0, 200))); }
         if (!o.ok) return reject(new Error(o.error || "Unknown Premiere error"));
@@ -124,23 +124,25 @@
       step("sync", "done"); step("write", "doing");
       return paint();
     }).then(function () {
-      xml = state.LA.write(prep, path.dirname(state.project));
+      // The show LUT goes in the XML itself, as Lumetri Color on every camera clip in the nests: Premiere's scripting
+      // can't set Lumetri's Look to a file, but it reads one from an imported XML.
+      var lut = null;
+      if (!$("lutOnBegin").checked) log("show LUT: not ticked, so left off");
+      else {
+        lut = lutChoice();
+        if (lut.error) { prep.warnings.push(lut.error); log(lut.error); lut = null; }
+      }
+      xml = state.LA.write(prep, path.dirname(state.project), { lut: lut });
       log("wrote " + xml);
+      if (lut) log("show LUT: " + path.basename(lut.file) + " on every camera clip in " + prep.names.nests.join(" and ") +
+        " (Lumetri Color › Creative › Look, saturation " + (lut.saturation === null ? 100 : lut.saturation) + ")");
+      state.lutInXml = !!lut;
       step("write", "done"); step("import", "doing");
       return callHost("importXml", [xml, BIN]);
     }).then(function (r) {
       log("imported into the " + BIN + " bin: " + r.items.join(", "));
       step("import", "done");
-      if (!$("lutOnBegin").checked) { log("show LUT: not ticked, so left off"); return; }
-      var lut = lutChoice();
-      if (lut.error) { prep.warnings.push(lut.error); step("lut", "failed"); return; }
-      step("lut", "doing");
-      // A LUT that doesn't go on is a warning, not a stop: the assembly itself is done.
-      return callHost("applyLut", [prep.names.nests, lut.file, lut.saturation]).then(function (r) {
-        var bad = lutReport(r);
-        step("lut", bad.length ? "failed" : "done");
-        prep.warnings = prep.warnings.concat(bad);
-      }, function (e) { step("lut", "failed"); prep.warnings.push("Show LUT: " + e.message); log("show LUT: " + e.message); });
+      if ($("lutOnBegin").checked) step("lut", state.lutInXml ? "done" : "failed");
     }).then(function () {
       var n = prep.names, warn = prep.warnings.length ? "\n\nCheck these: " + prep.warnings.join("; ") : "";
       status("Assembled episode " + ep + ": " + [n.sync].concat(prep.promos ? [n.promos] : [], n.nests, [n.main]).join(", ") + " are in the " + BIN + " bin." + warn,
@@ -223,36 +225,6 @@
     return { file: c.file, saturation: sat };
   }
 
-  /** Log what PG.applyLut did, and give back what David should check. */
-  function lutReport(r) {
-    var bad = [];
-    r.done.forEach(function (d) {
-      log("LUT on " + d.sequence + " › " + d.clip + ": " + (d.already ? "already had it" : d.added ? "added Lumetri Color" : "set the Look on its Lumetri Color") +
-        (d.saturation !== null ? ", saturation " + d.saturation : "") + (d.confirmed ? "" : " (Premiere didn't confirm the Look)"));
-      if (!d.confirmed) bad.push("Show LUT: check Lumetri › Creative › Look on " + d.clip + " in " + d.sequence);
-    });
-    r.missing.forEach(function (s) { bad.push("Show LUT: there's no sequence " + s); });
-    r.problems.forEach(function (p) { log("LUT problem: " + p); bad.push("Show LUT: " + p); });
-    if (!r.done.length && !r.problems.length && !r.missing.length) bad.push("Show LUT: there were no clips to put it on");
-    return bad;
-  }
-
-  function applySelected() {
-    if (state.busy) return;
-    var lut = lutChoice(), el = $("lutStatus");
-    if (lut.error) { el.className = "status err"; el.textContent = lut.error; return; }
-    state.busy = true; $("btnLut").disabled = true;
-    el.className = "status"; el.textContent = "Applying " + path.basename(lut.file) + "…";
-    callHost("applyLutToSelection", [lut.file, lut.saturation]).then(function (r) {
-      var bad = lutReport(r), n = r.done.length;
-      el.className = "status " + (bad.length ? "warn" : "ok");
-      el.textContent = path.basename(lut.file) + " is on " + n + " clip" + (n === 1 ? "" : "s") + "." + (bad.length ? "\n" + bad.join("\n") : "");
-    }).catch(function (e) {
-      el.className = "status err"; el.textContent = e.message;
-      log("apply LUT: " + e.message);
-    }).then(function () { state.busy = false; $("btnLut").disabled = false; });
-  }
-
   function chooseLut() {
     var c = state.LUT.chosen(lutFile());
     var r = window.cep && window.cep.fs.showOpenDialogEx(false, false, "Choose the LUT for " + showName(), c.state === "ok" ? c.folder : null, ["cube", "3dl", "look", "itx"]);
@@ -274,7 +246,6 @@
     $("lutSat").addEventListener("change", function () { store("lutSat", this.value.trim()); });
     $("lutOnBegin").addEventListener("change", function () { store("lutOnBegin", this.checked); });
     $("btnLutChoose").addEventListener("click", chooseLut);
-    $("btnLut").addEventListener("click", applySelected);
     fillLuts();
   }
 

@@ -15,15 +15,19 @@
  * and with clips as angles it starts every angle at its file's first frame, ignoring positions, trims and In
  * marks. Cameras that started recording at different times then can't be in sync (David's tests on ep 243,
  * 2026-10-30).
+ * The show LUT comes in the XML too, as Lumetri Color on each camera clip in the nests (engine/lumetri.js): Premiere's
+ * scripting can't set Lumetri's Look to a file, but it reads one from an imported XML.
  * Takes plans from engine/sync.js; writes through engine/xmeml.js.
  */
 (function (root, factory) {
-  var xm = typeof module === "object" && module.exports ? require("./xmeml.js") : (root && root.PodXmeml) || window.PodXmeml;
-  var api = factory(xm);
+  var node = typeof module === "object" && module.exports;
+  var xm = node ? require("./xmeml.js") : (root && root.PodXmeml) || window.PodXmeml;
+  var lu = node ? require("./lumetri.js") : (root && root.PodGripLumetri) || window.PodGripLumetri;
+  var api = factory(xm, lu);
   if (typeof module === "object" && module.exports) module.exports = api;
   if (typeof window !== "undefined") window.PodAssemble = api;
   else if (root) root.PodAssemble = api;
-})(typeof self !== "undefined" ? self : this, function (XM) {
+})(typeof self !== "undefined" ? self : this, function (XM, LU) {
   "use strict";
 
   /** David's names for the camera nests: the wide is b_cam, the dolly a_cam, any further camera c_cam, d_cam… */
@@ -58,7 +62,8 @@
    *   plan: the episode (sync.split().episode);  opts.ep: episode id ("243");  opts.markers: for the synced
    *   sequence;  opts.promos: the promo plan, or null;  opts.mics: mic channels on the main sequence (4: channel 5
    *   is left empty on purpose);  opts.inTemplate: name the ready-made sequence "… (Program)" (see names);
-   *   opts.show: the show's name, in front of the episode id;  opts.width/height (1920x1080).
+   *   opts.show: the show's name, in front of the episode id;  opts.width/height (1920x1080);
+   *   opts.lut: { file, saturation }: Lumetri Color with that LUT as its Creative Look on every camera clip in the nests.
    */
   function xml(plan, opts) {
     opts = opts || {};
@@ -67,9 +72,11 @@
     XM.open(doc);
     XM.syncSequence(doc, plan, { name: n.sync, markers: opts.markers }, "sequence-sync");
     if (opts.promos) XM.syncSequence(doc, opts.promos, { name: n.promos }, "sequence-promos");
+    var lumetri = opts.lut && opts.lut.file ? LU.filter(opts.lut.file, opts.lut.saturation) : null;
+    var withLut = lumetri && function (depth) { lumetri.forEach(function (l) { doc.line(depth, l); }); };
     plan.video.forEach(function (t, i) {
       doc.sequence(1, { id: n.nests[i], name: n.nests[i], dur: dur, audio: null,
-        video: [function (depth) { t.clips.forEach(function (c) { doc.clipItem(depth, n.nests[i] + " " + c.name, c); }); }] });
+        video: [function (depth) { t.clips.forEach(function (c) { doc.clipItem(depth, n.nests[i] + " " + c.name, c, withLut); }); }] });
     });
     doc.sequence(1, {
       id: "sequence-main", name: n.main, dur: dur, video: [function () {}],

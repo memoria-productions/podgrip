@@ -104,19 +104,16 @@ Fix whatever goes wrong in `engine/xmeml.js`, then add a test, run `npm test` an
   - whether `importFiles` puts the XML's sequences straight in the bin or in a sub-bin (both are handled);
   - how long the panel pauses while reading timecode (about 5 s per camera clip, synchronous).
 
-## The show LUT (added 2026-11-05, not yet run in Premiere)
+## The show LUT (in the assembly XML since 2026-12-03)
 - **Panel:** a Show LUT section. Choosing the LUT file is a setup step (no default, no searching); it's remembered per show on each PC, with the Creative saturation (default 90). Settings from before 0.3.2 (folder + name) carry over.
-- **Begin episode assembly**, step 5: `PG.applyLut` on the two nests.
-- **Apply LUT to selected clips:** `PG.applyLutToSelection`.
-- **How:** Lumetri Color goes on through QE (`addVideoEffect`). Then the component property named "Look" is set to the LUT's path, and the first "Saturation" after it (Creative's, not Basic Correction's) to the saturation. A clip that already has Lumetri keeps it.
-- **Tested against a fake Premiere only.** Unknowns for the first run:
-  - Does QE's "Lumetri Color" name match?
-  - Is Lumetri's property really called "Look"? If not, the panel logs the names it found.
-  - Does `getValue()` hand back the path, so the panel can confirm it took? If not, it asks David to check each clip.
-  - Does a Look set this way show in the Program monitor (one forum report says the thumbnail updated but the player didn't)?
+- **Scripting can't do it.** The first version added Lumetri through QE and set the "Look" property to the LUT's path. In Premiere 25.2 (ep 251) that fails with "Illegal Parameter type": Look is a menu, and Adobe says there's no API for pointing it at a file.
+- **The XML can.** Premiere writes the whole Lumetri effect into its FCP XML exports: the effect's data (base64 XML-like text naming the LUT three times, plus a LUT hash), the LUT path again as UTF-16 (parameter 24), the Look menu (1 = a file) and the Creative Saturation (parameter 31). David's tests on 2026-12-03: an export re-imported keeps the look, and one pointed at another LUT with another saturation (hash left stale) follows both.
+- **How PodGrip does it:** `engine/lumetri_template.js` is that export with the path and saturation left open (made by `tools/lumetri_template.js` from David's export of ep 251); `engine/lumetri.js` fills them in; `assemble.js` puts it on every camera clip in the nests. Given the same LUT and 90, it writes the export line for line.
+- **Not covered:** clips already in a sequence (a promo's adjustment layer). Copy and paste Lumetri there.
+- **Checked in Premiere** (David, 2026-12-03): Begin episode assembly with the LUT ticked brings the nests' camera clips in with the show LUT on.
 
 ## Next
-- David runs the Show LUT step on a fresh episode or a copy (see above).
+
 - David installs the panel and runs it on a fresh episode (or a copy of ep 243's folder layout).
 - Then:
   - merge `feature/assemble-multicam` into `main`;

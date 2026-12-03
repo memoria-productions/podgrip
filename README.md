@@ -29,15 +29,14 @@ Early. What works today:
     2. reads the timecode and syncs;
     3. writes `classical_et_cetera_<ep>_assembly.xml` next to the project;
     4. imports it, with no dialog, into a **PodGrip** bin: `(Sync)`, `promos (Sync)`, the nests `<ep>_b_cam` / `<ep>_a_cam`, and `classical_et_cetera_<ep> (Program)` with the mics on A1–A4;
-    5. puts the show LUT on each camera clip in the nests (if ticked under **Show LUT**). A LUT that doesn't go on is listed as something to check; the assembly itself still finishes.
+    5. the show LUT comes in with it (if ticked under **Show LUT**): Lumetri Color on each camera clip in the nests.
   - It then tells you the one step left: make `<ep>_mc` from the nests (Create Multi-Camera Source Sequence, name menu Custom, In Points).
   - **Place multicam** then puts `<ep>_mc` on V1 of the `(Program)` sequence at the start, video only. It locks the audio tracks while placing, removes the multicam's empty audio, and checks the mics on A1–A4 didn't move. From there, copy it into the template's main sequence.
   - **Show LUT:**
     - Choosing the show's LUT is part of setup ([Setting up a new PC](#setting-up-a-new-pc)). PodGrip never goes looking for one, since a guess could be the wrong look. **Choose LUT…** picks the file, wherever it's stored; the panel remembers it for every project of that show, on that PC.
     - Until a LUT is chosen, or if the chosen file has moved, the Show LUT box says so in red as soon as the project opens. **Begin episode assembly** asks before going on without one.
-    - It adds Lumetri Color to a clip, or uses the one already there. It sets Creative › Look to the LUT and Creative › Saturation to the number given (90 to start; leave it empty to keep Lumetri's own).
-    - **Apply LUT to selected clips** does the same for the clips selected in the open sequence, for example the promo's adjustment layer.
-    - Premiere's scripting has no official way to add an effect, so PodGrip uses its QE scripting, as other panels do. If Premiere doesn't confirm the Look, the panel names the clip to check.
+    - Each camera clip in the nests gets Lumetri Color with Creative › Look set to the LUT and Creative › Saturation to the number given (90 to start; empty gives Lumetri's default, 100).
+    - It's written into the assembly XML. Premiere's scripting can't set Lumetri's Look to a LUT file, so there's no button for clips already in a sequence: for those (a promo's adjustment layer, say), copy Lumetri from a camera clip in a nest and paste its attributes.
   - **Install:**
     1. Download `PodGrip-x.y.z-Windows.zip` from the [latest release](https://github.com/memoria-productions/podgrip/releases/latest).
     2. Unzip it and double-click **Install PodGrip.bat**.
@@ -166,7 +165,7 @@ Do this once per PC, and once per show, before the first episode. PodGrip never 
    2. Pick the LUT file (`.cube`, `.3dl`, `.look` or `.itx`).
 
    The box then shows its name and "From" its folder. PodGrip remembers it for every project of that show on this PC. Another show (another project file name) gets its own choice.
-5. **Check the Creative saturation.** It starts at 90. Empty leaves Lumetri's own.
+5. **Check the Creative saturation.** It starts at 90. Empty gives Lumetri's default, 100.
 6. **Then press Begin episode assembly.**
    - If the show still has no LUT, or the chosen file has moved, Begin asks before going on without one.
    - The menu next to the LUT switches to another LUT in the same folder.

@@ -58,11 +58,10 @@
     </div>
     <div class="muted" id="lutFolder"></div>
     <label class="field">Creative saturation
-      <input id="lutSat" placeholder="Empty: leave it as it is" />
+      <input id="lutSat" placeholder="Empty: 100, Lumetri's default" />
     </label>
     <label class="check"><input type="checkbox" id="lutOnBegin" checked /> Put it on the cameras during Begin episode assembly</label>
-    <button id="btnLut" class="btn wide">Apply LUT to selected clips</button>
-    <p class="muted">Adds Lumetri Color to each selected clip (or uses the one it has) and sets Creative › Look to this LUT, and the Creative saturation.</p>
+    <p class="muted">Begin episode assembly puts Lumetri Color on every camera clip in the nests, with Creative › Look set to this LUT and the Creative saturation. It comes in with the XML: Premiere's scripting can't set a Look on clips already in a sequence.</p>
     <div id="lutStatus" class="status"></div>
   </section>
 
