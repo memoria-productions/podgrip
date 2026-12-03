@@ -15,4 +15,9 @@ const { VERSION } = require(path.join(__dirname, "..", "lib", "version.js"));
   if (installed !== VERSION) throw new Error("installed version mismatch");
   if (!fs.existsSync(path.join(process.env.APPDATA, "Adobe", "CEP", "extensions", "PodGrip", "vendor", "ffmpeg", "win32-x64", "ffmpeg.exe"))) throw new Error("ffmpeg not installed");
   console.log("UPDATE TEST PASSED");
-})().catch((e) => { console.error("UPDATE TEST FAILED:", e.message); process.exit(1); });
+})().catch((e) => {
+  console.error("UPDATE TEST FAILED:", e.message);
+  // also as a GitHub annotation, which can be read without admin rights on the repository
+  if (process.env.GITHUB_ACTIONS) console.log("::error title=Update test failed::" + String(e.message).replace(/\r?\n/g, " ").slice(0, 900));
+  process.exit(1);
+});
