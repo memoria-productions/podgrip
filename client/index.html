@@ -54,7 +54,7 @@
       <select id="lutName"></select>
     </label>
     <div class="row">
-      <button id="btnLutChoose" class="btn ghost small" title="Pick a LUT file; PodGrip remembers its folder">Choose LUT…</button>
+      <button id="btnLutChoose" class="btn ghost small" title="Pick this show's LUT file; PodGrip remembers it for every project of the show on this PC">Choose LUT…</button>
     </div>
     <div class="muted" id="lutFolder"></div>
     <label class="field">Creative saturation
@@ -65,6 +65,49 @@
     <p class="muted">Adds Lumetri Color to each selected clip (or uses the one it has) and sets Creative › Look to this LUT, and the Creative saturation.</p>
     <div id="lutStatus" class="status"></div>
   </section>
+
+  <details class="card" id="setupBox">
+    <summary>Set up a show</summary>
+    <p class="muted">Makes a new show's folders the way PodGrip expects them: the show, its #global folder (template project and a folder for LUTs), a season and a first episode. It shows you everything first, and never changes anything that's already there.</p>
+    <label class="field">Put the show in
+      <input id="setupParent" placeholder="A folder that already exists" />
+    </label>
+    <div class="row"><button id="btnSetupParent" class="btn ghost small">Choose folder…</button></div>
+    <label class="field">Show name
+      <input id="setupShow" placeholder="my_show (lower case, words joined by _)" />
+    </label>
+    <label class="field">Season folder
+      <input id="setupSeason" placeholder="Empty: this year" />
+    </label>
+    <label class="field">Template project
+      <input id="setupTemplate" placeholder="Optional: a .prproj to copy as the show's template" />
+    </label>
+    <div class="row"><button id="btnSetupTemplate" class="btn ghost small">Choose project…</button></div>
+    <label class="check"><input type="checkbox" id="setupEpisode" checked /> Also make the first episode</label>
+    <label class="field">Episode numbers
+      <select id="setupDigits">
+        <option value="auto">Like the show's episodes (new show: 3 digits)</option>
+        <option value="2">2 digits: 01, 02…</option>
+        <option value="3">3 digits: 001, 002…</option>
+        <option value="4">4 digits: 0001, 0002…</option>
+      </select>
+    </label>
+    <label class="field">Episode number
+      <input id="setupEp" placeholder="Empty: the next number" />
+    </label>
+    <label class="field">Episode title
+      <input id="setupSlug" placeholder="Optional: becomes part of the folder name" />
+    </label>
+    <label class="field">Recorded on
+      <input id="setupDate" placeholder="yyyymmdd (empty: today)" />
+    </label>
+    <div class="row">
+      <button id="btnSetupPreview" class="btn">Show what it makes</button>
+      <button id="btnSetupMake" class="btn primary">Make it</button>
+    </div>
+    <pre id="setupPlan" class="log hidden"></pre>
+    <div id="setupStatus" class="status"></div>
+  </details>
 
   <details class="card" id="updatesBox">
     <summary>Updates</summary>

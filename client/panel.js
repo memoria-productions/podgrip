@@ -16,7 +16,7 @@
   var hasNode = typeof require === "function" && typeof process !== "undefined";
   var path = hasNode ? require("path") : null;
   var VERSION = "?", BIN = "PodGrip";
-  var state = { busy: false, extRoot: null, LA: null, E: null, U: null, LUT: null, update: null, project: null, dir: null, info: null, show: null };
+  var state = { busy: false, extRoot: null, LA: null, E: null, U: null, LUT: null, SC: null, S: null, update: null, project: null, dir: null, info: null, show: null };
 
   function $(id) { return document.getElementById(id); }
   function log(msg) { var el = $("log"); el.textContent += msg + "\n"; el.scrollTop = el.scrollHeight; }
@@ -71,10 +71,11 @@
       state.project = r.projectPath;
       if (!state.project) return showEpisode("Save the project into the episode's project_files\\premiere folder first.");
       state.dir = state.LA.episodeDir(state.project);
-      if (!state.dir) return showEpisode("This project isn't inside an episode folder named yyyymmdd_###_title. Save it in <episode>\\project_files\\premiere\\.");
+      if (!state.dir) return showEpisode("This project isn't inside an episode folder named yyyymmdd_<episode number>_title (the number has 2 to 4 digits, like 20261130_48_title). Save it in <episode>\\project_files\\premiere\\.");
       state.info = state.E.folderInfo(state.dir);
-      // Sequences and the XML are named after the show, read off the project file (margin_notes_015.prproj).
-      state.show = state.LA.showFromProject(state.project, state.info.ep);
+      // Sequences and the XML are named after the show, read off the project file (margin_notes_015.prproj),
+      // else off the folders when the project's name has none (20261130_48_title.prproj).
+      state.show = state.LA.showFromProject(state.project, state.info.ep) || state.LA.showFromFolder(state.dir);
       $("btnPlace").disabled = false;
       fillLuts();
       var m = state.E.listMedia(state.dir);
@@ -90,6 +91,10 @@
 
   function begin() {
     if (state.busy || !state.dir) return;
+    // Say so before the long part, not after it: no LUT means the cameras come in without the show look.
+    if ($("lutOnBegin").checked && lutChoice().error &&
+        !window.confirm("There's no show LUT ready for " + showName() + " (see Show LUT), so the cameras would come in without it.\n\n" +
+                        "Press Cancel to choose it first (Choose LUT…), or OK to assemble without it.")) return;
     var ep = state.info.ep, prep = null, xml = null, had = false;
     state.busy = true; $("btnBegin").disabled = true; $("nextBox").classList.add("hidden");
     resetSteps(); status("");
@@ -105,13 +110,13 @@
       if (r.renamed.some(function (x) { return !x.done; })) throw new Error("Premiere wouldn't rename every ### sequence; see the Log.");
       if (!r.renamed.length) log("no ### sequences to rename (already renamed, or not the template)");
       step("rename", "done"); step("sync", "doing");
-      status("Reading the timecode on each clip. This takes about 5 s per camera clip; the panel may pause.");
+      status("Reading the timecode on each clip (about 5 s per camera clip). Clips with no timecode are then matched to the recorder by sound (about 10 s to read its audio, then 3 s per clip). The panel may pause.");
       return paint();
     }).then(function () {
       prep = state.LA.prepare(state.dir, state.LA.findFfmpeg(state.extRoot), { inTemplate: true, show: state.show, log: log });
       var p = prep.plan;
       p.video.forEach(function (t, i) {
-        log("  " + prep.names.nests[i] + ": " + t.body + (t.wide ? " (the wide, 24-70)" : "") + ", " + t.clips.map(function (c) { return c.name + (c.unsynced ? " NOT SYNCED" : ""); }).join(", "));
+        log("  " + prep.names.nests[i] + ": " + state.S.describe(t) + ", " + t.clips.map(function (c) { return c.name + (c.unsynced ? " NOT SYNCED" : c.syncedBy === "sound" ? " (synced by sound)" : ""); }).join(", "));
       });
       log("  audio: " + p.wavs.map(function (w) { return w.name; }).join(" + "));
       if (prep.promos) log("  promos, kept apart: " + prep.promos.wavs.map(function (w) { return w.name; }).join(" + "));
@@ -173,26 +178,49 @@
   }
 
   // ------------------------------------------------------------ the show LUT
-  /** The remembered LUT folder (the show's #global\media\generated\color until David picks another), into the menu. */
-  /** The LUT is remembered per show: each show has its own color folder. */
+  /**
+   * Choosing the show LUT is a setup step: PodGrip never goes looking for one, since a guess could be the wrong look.
+   * The chosen file is remembered per show (classical_et_cetera, margin_notes… read off the project file), on this PC.
+   */
   function lutKey(k) { return k + (state.show ? "." + state.show : ""); }
-  function lutFolder() { return load(lutKey("lutFolder"), null) || (state.dir ? state.LUT.defaultFolder(state.dir) : ""); }
+  function lutFile() {
+    var f = load(lutKey("lutFile"), null);
+    if (!f) {  // before 0.3.2 the folder and the name were kept apart
+      var folder = load(lutKey("lutFolder"), null), name = load(lutKey("lutName"), null);
+      if (folder && name) { f = path.join(folder, name); store(lutKey("lutFile"), f); }
+    }
+    return f;
+  }
+  function showName() { return state.show ? state.show.replace(/_/g, " ") : "this show"; }
 
   function fillLuts() {
-    var folder = lutFolder(), names = folder ? state.LUT.list(folder) : [], sel = $("lutName"), chosen = state.LUT.pick(names, load(lutKey("lutName"), null));
+    var c = state.LUT.chosen(lutFile()), sel = $("lutName"), st = $("lutStatus");
+    var names = c.state === "ok" ? state.LUT.list(c.folder) : [];
     sel.textContent = "";
     names.forEach(function (n) { var o = document.createElement("option"); o.value = o.textContent = n; sel.appendChild(o); });
-    if (!names.length) { var o = document.createElement("option"); o.value = ""; o.textContent = "(no LUTs found)"; sel.appendChild(o); }
-    sel.value = chosen || "";
-    $("lutFolder").textContent = folder ? "From " + folder : "Choose a LUT, or open an episode project to use the show's color folder.";
+    if (!names.length) { var o = document.createElement("option"); o.value = ""; o.textContent = "(none chosen)"; sel.appendChild(o); }
+    sel.value = c.state === "ok" ? c.name : "";
+    $("lutFolder").textContent = c.state === "ok" ? "From " + c.folder : "";
+    if (c.state === "none") {
+      st.className = "status err";
+      st.textContent = "Setup: choose the LUT for " + showName() + ". Press Choose LUT… and pick its file (.cube, .3dl, .look or .itx). " +
+        "PodGrip remembers it for every " + showName() + " project on this PC.";
+    } else if (c.state === "missing") {
+      st.className = "status err";
+      st.textContent = "The LUT chosen for " + showName() + " isn't there any more:\n  " + c.file +
+        "\nIt may have moved, or the drive may be mapped differently on this PC. Press Choose LUT… and pick it again.";
+    } else if (/^Setup: choose the LUT|^The LUT chosen for/.test(st.textContent)) {
+      st.className = "status"; st.textContent = "";
+    }
   }
 
   /** { file, saturation } for the host, or { error } in plain words. */
   function lutChoice() {
-    var name = $("lutName").value, sat = state.LUT.saturation($("lutSat").value);
-    if (!name) return { error: "Show LUT: there's no LUT chosen. Pick one under Show LUT." };
+    var c = state.LUT.chosen(lutFile()), sat = state.LUT.saturation($("lutSat").value);
+    if (c.state === "none") return { error: "Show LUT: none chosen for " + showName() + " yet. Press Choose LUT… under Show LUT." };
+    if (c.state === "missing") return { error: "Show LUT: " + c.file + " isn't there any more. Press Choose LUT… and pick it again." };
     if (sat !== null && isNaN(sat)) return { error: "Show LUT: the Creative saturation should be a number from 0 to 200 (or empty)." };
-    return { file: path.join(lutFolder(), name), saturation: sat };
+    return { file: c.file, saturation: sat };
   }
 
   /** Log what PG.applyLut did, and give back what David should check. */
@@ -226,22 +254,96 @@
   }
 
   function chooseLut() {
-    var r = window.cep && window.cep.fs.showOpenDialogEx(false, false, "Choose a LUT", lutFolder() || null, ["cube", "3dl", "look", "itx"]);
+    var c = state.LUT.chosen(lutFile());
+    var r = window.cep && window.cep.fs.showOpenDialogEx(false, false, "Choose the LUT for " + showName(), c.state === "ok" ? c.folder : null, ["cube", "3dl", "look", "itx"]);
     if (!r || r.err || !r.data || !r.data.length) return;
-    store(lutKey("lutFolder"), path.dirname(r.data[0]));
-    store(lutKey("lutName"), path.basename(r.data[0]));
+    if (!state.LUT.isLut(r.data[0])) { $("lutStatus").className = "status err"; $("lutStatus").textContent = "That isn't a LUT file (.cube, .3dl, .look or .itx)."; return; }
+    store(lutKey("lutFile"), r.data[0]);
+    log("show LUT for " + showName() + ": " + r.data[0]);
     fillLuts();
   }
 
   function wireLuts() {
     $("lutSat").value = load("lutSat", String(state.LUT.SATURATION));
     $("lutOnBegin").checked = load("lutOnBegin", true) !== false;
-    $("lutName").addEventListener("change", function () { store(lutKey("lutName"), this.value); });
+    // another LUT from the same folder as the chosen one
+    $("lutName").addEventListener("change", function () {
+      var c = state.LUT.chosen(lutFile());
+      if (c.state === "ok" && this.value) { store(lutKey("lutFile"), path.join(c.folder, this.value)); fillLuts(); }
+    });
     $("lutSat").addEventListener("change", function () { store("lutSat", this.value.trim()); });
     $("lutOnBegin").addEventListener("change", function () { store("lutOnBegin", this.checked); });
     $("btnLutChoose").addEventListener("click", chooseLut);
     $("btnLut").addEventListener("click", applySelected);
     fillLuts();
+  }
+
+  // ------------------------------------------------------------ set up a show (lib/scaffold.js)
+  /**
+   * Makes a new show's folders the way PodGrip expects them. It always shows the plan and asks first; a show folder
+   * that's already there, or a network location, gets its own question. It never picks a LUT.
+   */
+  function setupPlan() {
+    return state.SC.plan({
+      parent: $("setupParent").value.trim(), show: $("setupShow").value.trim(), season: $("setupSeason").value.trim(),
+      template: $("setupTemplate").value.trim() || null, digits: $("setupDigits").value,
+      episode: $("setupEpisode").checked ? { ep: $("setupEp").value.trim(), slug: $("setupSlug").value.trim(), date: $("setupDate").value.trim() } : false
+    });
+  }
+  function setupStatus(msg, kind) { var el = $("setupStatus"); el.textContent = msg || ""; el.className = "status" + (kind ? " " + kind : ""); }
+  function showSetupPlan(p) {
+    var box = $("setupPlan");
+    box.textContent = p.problems.length ? "" : ["In " + path.dirname(p.root) + ":"].concat(state.SC.describe(p), [""], p.notes).join("\n");
+    box.classList.toggle("hidden", !!p.problems.length);
+  }
+
+  function previewSetup() {
+    var p = setupPlan();
+    showSetupPlan(p);
+    setupStatus(p.problems.join("\n"), p.problems.length ? "err" : "");
+    return p;
+  }
+
+  function makeSetup() {
+    if (state.busy) return;
+    var p = previewSetup();
+    if (p.problems.length) return;
+    var todo = p.items.filter(function (it) { return !it.exists; }).length;
+    if (!todo) return setupStatus("Everything is already there. Nothing to make.", "ok");
+    if (p.showExists && !window.confirm(p.root + " is already there.\n\nAdd only what's missing (" + todo + " folder(s) and file(s))? Nothing in it is changed, moved or deleted.")) return setupStatus("Stopped: nothing was made.");
+    if (p.network && !window.confirm(p.root + " is on a network location" + (p.notes.some(function (n) { return /couldn't check/.test(n); }) ? " (or PodGrip couldn't tell)" : "") +
+        ".\n\nWrite the new folders there?")) return setupStatus("Stopped: nothing was made.");
+    if (!window.confirm("Make " + todo + " folder(s) and file(s) for " + p.root + "?\n\nThe list is under the buttons.")) return setupStatus("Stopped: nothing was made.");
+    try {
+      var r = state.SC.apply(p, { existing: p.showExists, network: p.network });
+      r.made.forEach(function (f) { log("made " + f); });
+      store("setupParent", $("setupParent").value.trim());
+      showSetupPlan(setupPlan());                    // now everything reads "(already there)"
+      setupStatus("Made " + r.made.length + " folder(s) and file(s)." +
+        (p.project ? " Open " + p.project + " in Premiere, then press Refresh and Choose LUT…." :
+         " Save your template as " + path.join(p.root, "#global", "project_files", "premiere", $("setupShow").value.trim() + "_###.prproj") + ".") , "ok");
+    } catch (e) { setupStatus(e.message, "err"); log("set up a show: " + e.message); }
+  }
+
+  function chooseInto(id, folder, title, types) {
+    var cur = $(id).value.trim();
+    var r = window.cep && window.cep.fs.showOpenDialogEx(false, folder, title, cur ? (folder ? cur : path.dirname(cur)) : null, types || []);
+    if (r && !r.err && r.data && r.data.length) $(id).value = r.data[0];
+  }
+
+  function wireSetup() {
+    $("setupParent").value = load("setupParent", "");
+    $("btnSetupParent").addEventListener("click", function () { chooseInto("setupParent", true, "Where the show's folder goes"); });
+    $("btnSetupTemplate").addEventListener("click", function () { chooseInto("setupTemplate", false, "The Premiere project to copy as the show's template", ["prproj"]); });
+    $("setupShow").addEventListener("change", function () {
+      var s = state.SC.snake(this.value);
+      if (s && s !== this.value.trim()) { this.value = s; setupStatus("Show names are lower case, words joined by _: " + s); }
+    });
+    $("setupEpisode").addEventListener("change", function () {
+      ["setupDigits", "setupEp", "setupSlug", "setupDate"].forEach(function (id) { $(id).disabled = !$("setupEpisode").checked; });
+    });
+    $("btnSetupPreview").addEventListener("click", previewSetup);
+    $("btnSetupMake").addEventListener("click", makeSetup);
   }
 
   // ------------------------------------------------------------ updates (as in PodCutter)
@@ -337,10 +439,13 @@
     state.E = require(path.join(state.extRoot, "lib", "episode.js"));
     state.U = require(path.join(state.extRoot, "lib", "updater.js"));
     state.LUT = require(path.join(state.extRoot, "lib", "luts.js"));
+    state.SC = require(path.join(state.extRoot, "lib", "scaffold.js"));
+    state.S = require(path.join(state.extRoot, "engine", "sync.js"));
     $("btnRefresh").addEventListener("click", function () { if (!state.busy) refresh(); });
     $("btnBegin").addEventListener("click", begin);
     $("btnPlace").addEventListener("click", place);
     wireLuts();
+    wireSetup();
     wireUpdates();
     refresh();
     checkUpdates(true);

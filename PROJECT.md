@@ -59,7 +59,7 @@ It's distilled from PodDirector (`#poddirector`), which does the camera cutting 
 - ep 246: on each camera clip inside both nests;
 - every episode: the 1080x1920 adjustment layer of the 9x16 promo.
 
-The panel now does it ep 246's way, during Begin episode assembly. The LUT and its folder are panel settings.
+The panel now does it ep 246's way, during Begin episode assembly. Choosing the LUT is a setup step, remembered per show on each PC; PodGrip never looks for one itself (David, 2026-11-30, so it works for people with their own folder structure). Later idea: a helper that sets up a show's folder structure for a new creator.
 
 **David's Premiere template:** `...\classical_et_cetera\#global\project_files\premiere_pro\classical_et_cetera_###_25.2.prproj` (spelled `ceterea` until David renamed it, 2026-11-06). It holds his audio processing and the templated media (sequences `classical_et_cetera_###` and `classical_et_cetera_###_promo_9x16`). New episodes start from a copy of it, so PodGrip's XML is imported into that copy. Never write to the template itself.
 
@@ -369,7 +369,7 @@ Existing data to start from (on David's PC):
 5. **Panel.** A one-page flow (pick the episode folder → check people and cameras → Assemble → review list), using PodDirector's UI patterns and updater.
 6. **First real episode** assembled end to end, with David reviewing. Write his feedback into the rules, as was done for PodDirector.
 7. **Any podcast, not just this one (David, 2026-10-30; next after the panel's first run).**
-   - **Started 2026-11-06,** after Margin Notes ep 015 came out named `classical_et_cetera_015…`. The show's name now comes from the project file's name, the part before the episode number (David's choice): `margin_notes_015_25.2.prproj` → `margin_notes`. The CLI uses the show's folder, or `--show`. The LUT is remembered per show.
+   - **Started 2026-11-06,** after Margin Notes ep 015 came out named `classical_et_cetera_015…`. The show's name now comes from the project file's name, the part before the episode number (David's choice): `margin_notes_015_25.2.prproj` → `margin_notes`. The CLI uses the show's folder, or `--show`. The LUT is remembered per show. Since 2026-12-02 dates in the project's name are left out (The Homeschool Journal: `20261012_hsj_42_…` → `hsj`), and the CLI reads the episode's own project before the folders.
      - The Classical et cetera template was spelled `classical_et_ceterea_###_25.2.prproj`, which would have named its episodes `classical_et_ceterea_<ep>…`. David renamed it to `classical_et_cetera_###_25.2.prproj` the same day.
    - Name the podcast being worked on, so the hard-coded `classical_et_cetera_…` names, the `###` template and the folder paths come from a show setting instead of a fixed structure for this one show.
    - Offer a **file storage tree template** for a new show: the episode folder `yyyymmdd_###_title` with `media\captured\footage`, `sync_sound`, `project_files\premiere`, and the shared `#global` assets.

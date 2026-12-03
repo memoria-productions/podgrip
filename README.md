@@ -20,7 +20,10 @@ Early. What works today:
   - To set up an episode:
     - Copy the media into `media\captured\footage` and `sync_sound`.
     - Copy your template into `<episode>\project_files\premiere\`, rename it (for example `classical_et_cetera_245.prproj`) and open it.
-  - **Any show:** everything is named after the show, read off the project file's name: what comes before the episode number. `margin_notes_015_25.2.prproj` gives `margin_notes_015 (Sync)`, `margin_notes_015 (Program)` and `margin_notes_015_assembly.xml`. The Episode box shows the show it found. The command line takes the show's folder name instead (`<show>\<season>\<episode>`), or `--show`.
+  - **Any show:** everything is named after the show, read off the project file's name: what comes before the episode number. `margin_notes_015_25.2.prproj` gives `margin_notes_015 (Sync)`, `margin_notes_015 (Program)` and `margin_notes_015_assembly.xml`. The Episode box shows the show it found.
+    - **Dates don't count:** `20261012_my_show_42_title.prproj` and `my_show_20261130_48_title.prproj` both give `my_show`. The number may have more or fewer zeros than the folder's (folder `048`, project `my_show_48`).
+    - **No show in the project's name** (`20261130_48_title.prproj`): the show's folder is used, the one holding `#global`, with or without a season folder between it and the episode.
+    - **The command line** reads the show off the episode's own project in `project_files` (or `project files`), else off the folders, or takes `--show`.
   - Then press **Begin episode assembly**. The panel:
     1. renames the template's `###` sequences to the episode number;
     2. reads the timecode and syncs;
@@ -30,7 +33,8 @@ Early. What works today:
   - It then tells you the one step left: make `<ep>_mc` from the nests (Create Multi-Camera Source Sequence, name menu Custom, In Points).
   - **Place multicam** then puts `<ep>_mc` on V1 of the `(Program)` sequence at the start, video only. It locks the audio tracks while placing, removes the multicam's empty audio, and checks the mics on A1–A4 didn't move. From there, copy it into the template's main sequence.
   - **Show LUT:**
-    - The panel remembers a LUT and its folder. Until you choose another with **Choose LUT…**, that's `2024_slog3_set_custom.cube` from the show's `#global\media\generated\color`.
+    - Choosing the show's LUT is part of setup ([Setting up a new PC](#setting-up-a-new-pc)). PodGrip never goes looking for one, since a guess could be the wrong look. **Choose LUT…** picks the file, wherever it's stored; the panel remembers it for every project of that show, on that PC.
+    - Until a LUT is chosen, or if the chosen file has moved, the Show LUT box says so in red as soon as the project opens. **Begin episode assembly** asks before going on without one.
     - It adds Lumetri Color to a clip, or uses the one already there. It sets Creative › Look to the LUT and Creative › Saturation to the number given (90 to start; leave it empty to keep Lumetri's own).
     - **Apply LUT to selected clips** does the same for the clips selected in the open sequence, for example the promo's adjustment layer.
     - Premiere's scripting has no official way to add an effect, so PodGrip uses its QE scripting, as other panels do. If Premiere doesn't confirm the Look, the panel names the clip to check.
@@ -50,10 +54,20 @@ Early. What works today:
   - It lays the cameras and the F6 audio out by timecode and writes an FCP7 XML sequence, `classical_et_cetera_<ep> (Sync)`, to import into Premiere.
   - The default output is `Documents\PodGrip\sync\`.
   - Layout:
-    - the wide (24-70) on V1 and the dolly on V2;
+    - the wide on V1, then the other cameras (the dolly, or the closeups);
     - F6 channels 1–5 on A1–A5, all linked;
     - F6 splits joined end to end, and later takes after the first with a 2 s gap.
-  - Anything it couldn't sync (no timecode on the clip) goes at the end with a "Not synced" marker.
+  - **Clips with no timecode** are matched to the recorder by their sound. This is for shows whose cameras record the room instead of timecode.
+    - It needs about 10 s to read the recorder's audio, then about 3 s per clip.
+    - On The Homeschool Journal it lands within 20 ms of David's own sync.
+    - `--no-sound` skips it.
+  - Anything it still couldn't sync goes at the end with a "Not synced" marker.
+  - **Which camera is the wide:** the 24-70 at its widest focal length.
+    - PodGrip reads the lens from the Sony sidecar, and the focal length and the body's serial number from the clip itself.
+    - A second camera on a 24-70 but zoomed in is a closeup, and a 70-200 is always a closeup.
+    - Two bodies with the same name (two `A7S3-3`s) stay apart by serial number.
+    - Footage can sit in `footage\` or in one folder per camera (`footage\cam_1\`, `cam_2\`…).
+    - `podgrip timecode` prints each clip's lens, focal length and body.
   - It prints what went where and anything odd.
   - Over the 37 episodes with a Resolve export, it puts 145 clips exactly where Resolve did. The 7 that differ are the hand nudges and snapping slips described in PROJECT.md.
   - Checked in Premiere 2025 on ep 243: in sync, and each mic on its own track.
@@ -70,12 +84,15 @@ Next: the panel making `<ep>_mc` too, then placing the program, graphics and out
 | `engine/bwf.js` | Zoom F6 broadcast WAV header: timecode, length, split files. |
 | `engine/sync.js` | Timecode sync planner: takes, splits, camera tracks, the wide first. |
 | `engine/xmeml.js` | FCP7 XML writer for the synced sequence. |
+| `engine/audiosync.js` | Sync by sound: places a camera clip with no timecode by matching its sound to the recorder's. |
+| `engine/rtmd.js` | Sony per-frame metadata from the clip itself: focal length, focus, f-number, body serial. |
 | `engine/xml.js` | A small XML reader (FCP7 XML, Sony sidecars). |
 | `engine/assemble.js` | The assembly XML: synced sequences, camera nests, the program sequence. |
 | `lib/episode.js` | Reads an episode folder: clips, sidecars, timecode (Node). |
 | `lib/assembly.js` | "Begin episode assembly": finds the episode, syncs, writes the XML. Shared by the panel and the CLI. |
 | `CSXS/`, `client/`, `host/host.jsx` | The Premiere panel: manifest, page and controller, and the ExtendScript that renames, imports, places the multicam and applies the LUT. |
-| `lib/luts.js` | The show LUT: its default folder, the LUTs in a folder, which one to offer. |
+| `lib/scaffold.js` | Set up a show: makes a new show's folders the way PodGrip expects them. Shared by the panel and `podgrip init`. |
+| `lib/luts.js` | The show LUT: whether the chosen file is there, the LUTs beside it, the saturation. |
 | `install/` | The installer (`install.ps1`, plus `Install PodGrip.bat` / `Uninstall PodGrip.bat`), into `%APPDATA%\Adobe\CEP\extensions\PodGrip`. |
 | `lib/version.js`, `lib/updater.js` | The version, and the in-panel updater (GitHub releases of `memoria-productions/podgrip`, or an update folder). |
 | `scripts/`, `.github/workflows/build.yml` | Packaging and CI: `fetch-vendor.sh` (ffmpeg), `package-windows.sh`, Windows smoke and update tests, releases on `v*` tags. |
@@ -96,6 +113,70 @@ Paths default to David's machine (`tools/paths.js`). Override any of them with a
 | `node tools/analyze_past.js --projects <folder> --out <dir> --ffmpeg <exe>` | Batch dolly-motion analysis of past episodes. Resumable. (PodDirector) |
 | `node tools/compare_edits.js [ep …]` | Replays the cutting engine on past episodes and compares it with David's cut. Set `PRESET=handoff MOTION=1 QUIET=1` for the headline numbers. |
 | `node tools/survey_assets.js` | What goes into a finished episode besides the multicam, and where each asset sits. |
+
+## Setting up a new show
+
+If your show doesn't have folders yet, PodGrip can make them, so everything is where it looks. In the panel, open **Set up a show**; on the command line, use `podgrip init`. Both make the same thing:
+
+```
+<parent>\<show>\
+  #global\
+    project_files\premiere\<show>_###.prproj      a copy of your template project, if you give one
+    media\color\                                  an empty folder for your LUTs
+  <season>\
+    <yyyymmdd>_<ep>_<slug>\                       the first episode, if you want one
+      media\captured\footage\                     camera clips go here
+      media\captured\sync_sound\                  audio recorder WAVs go here
+      project_files\premiere\<show>_<ep>.prproj   a copy of the template, to start the episode
+```
+
+- **Show name:** lower case letters and digits joined by `_`, like `my_show`. PodGrip names every sequence and file after it.
+- **Season:** any folder name; empty means this year.
+- **Episode:** a number, the recording date as `yyyymmdd` (empty means today) and an optional title.
+  - **How many digits** (`01`, `001` or `0001`): by default PodGrip counts them in the show's own episode folders, so a show that writes `20261130_48_balance` gets `49` next. A new show gets 3 digits. Choose 2, 3 or 4 under **Episode numbers** (`--digits` on the command line) to set it yourself.
+  - **The number:** empty means the next one after the show's episodes (`1` for a new show). A number that's already used is refused.
+  - Opening an episode, PodGrip reads 2, 3 or 4 digits in its folder's name, as written.
+- **Template project:** optional. Without one, only folders are made. Save your show's Premiere project as `#global\project_files\premiere\<show>_###.prproj` yourself. Put `###` where the episode number goes in its sequence names (`<show>_###`); Begin episode assembly renames them for each episode.
+
+**What it never does:**
+- **It never makes anything before you've seen the list and said yes.** In the panel, Show what it makes lists it, and Make it asks. On the command line it only prints the list until you add `--yes`.
+- **It never changes a show folder that's already there.** It stops and asks. With your OK (`--existing-ok`) it adds only what's missing and never overwrites, moves or deletes anything.
+- **It never writes onto a network location** (a `\\server\share` path or a mapped network drive) without your OK (`--network-ok`).
+- **It never changes your template.** It only copies it.
+- **It never chooses a LUT.** Put yours in `#global\media\color` (or anywhere every editing PC reaches), then press **Choose LUT…** (see below).
+
+For example, first to see the list, then to make it:
+
+```
+podgrip init D:\shows --show my_show --template D:\starter.prproj --slug pilot
+podgrip init D:\shows --show my_show --template D:\starter.prproj --slug pilot --yes
+```
+
+Then open the episode's project in Premiere, copy the footage and audio into `media\captured\`, and set up the PC as below.
+
+## Setting up a new PC
+
+Do this once per PC, and once per show, before the first episode. PodGrip never goes looking for a LUT on its own: you choose it, so the cameras always get the look you meant.
+
+1. **Install PodGrip** (see Install above) and restart Premiere.
+2. **Know where your show's LUT is.** Any folder works, as long as every PC that edits the show reaches it at the same path. Premiere saves the LUT's full path in the project, so a LUT on a drive another editor has mapped to a different letter goes missing for them.
+3. **Open one episode project of the show** (any episode). The Episode box shows the show PodGrip read off the project file's name, for example `margin_notes`.
+4. **Choose the show LUT.** Until you do, the Show LUT box says in red "Setup: choose the LUT for …".
+   1. Press **Choose LUT…**.
+   2. Pick the LUT file (`.cube`, `.3dl`, `.look` or `.itx`).
+
+   The box then shows its name and "From" its folder. PodGrip remembers it for every project of that show on this PC. Another show (another project file name) gets its own choice.
+5. **Check the Creative saturation.** It starts at 90. Empty leaves Lumetri's own.
+6. **Then press Begin episode assembly.**
+   - If the show still has no LUT, or the chosen file has moved, Begin asks before going on without one.
+   - The menu next to the LUT switches to another LUT in the same folder.
+
+**At Memoria Press:** M: is `\Diskstation-3\Marketing` on every editing PC. The show LUT is `2024_slog3_set_custom.cube`:
+
+| Show | Where its LUT is |
+|---|---|
+| Classical et cetera | `M:\@PRODUCTION\memoria_press\video\#serial\classical_et_cetera\#global\media\generated\color\` |
+| Margin Notes | `M:\@PRODUCTION\memoria_press\video\#serial\margin_notes\#global\media\color\` |
 
 ## Requirements
 

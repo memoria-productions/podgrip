@@ -105,7 +105,7 @@ Fix whatever goes wrong in `engine/xmeml.js`, then add a test, run `npm test` an
   - how long the panel pauses while reading timecode (about 5 s per camera clip, synchronous).
 
 ## The show LUT (added 2026-11-05, not yet run in Premiere)
-- **Panel:** a Show LUT section. It remembers the LUT folder and file (default `#global\media\generated\color\2024_slog3_set_custom.cube`) and the Creative saturation (default 90).
+- **Panel:** a Show LUT section. Choosing the LUT file is a setup step (no default, no searching); it's remembered per show on each PC, with the Creative saturation (default 90). Settings from before 0.3.2 (folder + name) carry over.
 - **Begin episode assembly**, step 5: `PG.applyLut` on the two nests.
 - **Apply LUT to selected clips:** `PG.applyLutToSelection`.
 - **How:** Lumetri Color goes on through QE (`addVideoEffect`). Then the component property named "Look" is set to the LUT's path, and the first "Saturation" after it (Creative's, not Basic Correction's) to the saturation. A clip that already has Lumetri keeps it.

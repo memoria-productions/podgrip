@@ -8,10 +8,17 @@
  *   - camera clips join the take whose audio they overlap, at their LTC timecode;
  *   - take 1 starts the timeline; each later take follows the one before after a short gap (as David drags them);
  *   - clips with no timecode, or that overlap no take, go at the end, flagged.
- * One video track per camera body, the wide (24-70 lens) first. Pure: the caller supplies clip facts.
+ * One video track per camera, the wide first. Pure: the caller supplies clip facts.
+ *
+ * Which camera is which: by its serial number (from the clip's own metadata), else its folder (footage\cam_1\…)
+ * and body name and lens. The wide is the 24-70 at its widest: of the cameras on a 24-70, the one at the shortest
+ * focal length (a second 24-70 zoomed in is a closeup, like the 70-200s). With no focal lengths, any 24-70 is the
+ * wide; with no 24-70, the camera at the shortest focal length is, unless it's on a 70-200: that's always a closeup.
  *
  * plan(clips, opts) where clips are
- *   { kind: "camera", name, path, body, lens, tc (frames, null = no LTC), frames (length) }
+ *   { kind: "camera", name, path, body, lens, tc (frames, null = no LTC), frames (length), syncedBy ("sound" when tc
+ *     came from matching its sound to the recorder's, lib/episode.js), soundTried,
+ *     folder (its subfolder of footage, or null), serial, focal (mm, or null) }
  *   { kind: "wav", name, path, date (yymmdd), take, part, tc, frames, channels }   (take null = not an F6 file)
  * opts: { date: the episode day (yymmdd), gapFrames between takes (2 s), leadFrames of space before the first
  *   clip (0), expectWide (true: warn if no 24-70) }
@@ -31,6 +38,43 @@
   function delta(a, b) { var d = (((b - a) % DAY) + DAY) % DAY; return d > DAY / 2 ? d - DAY : d; }
 
   function isWide(lens) { return /24-70/.test(lens || ""); }
+  /** A closeup lens: one whose short end is 70 mm or more (the 70-200), never the wide. */
+  function isTele(lens) { var m = /(\d+)(?:-\d+)?\s*mm/i.exec(lens || ""); return !!m && Number(m[1]) >= 70; }
+
+  /** A camera's focal length: its longest clip's that has one (mm), or null. */
+  function trackFocal(t) {
+    var withFocal = t.clips.filter(function (c) { return c.focal > 0; });
+    if (!withFocal.length) return null;
+    return withFocal.sort(function (a, b) { return b.frames - a.frames; })[0].focal;
+  }
+
+  /**
+   * The wide: of the 24-70 cameras the shortest focal length; then any 24-70; else the shortest focal length of the
+   * cameras that aren't on a closeup lens (a 70-200 is always a closeup).
+   */
+  function pickWide(tracks) {
+    var pool = tracks.filter(function (t) { return !isTele(t.lens); });
+    var shortest = function (list) {
+      var known = list.filter(function (t) { return t.focal !== null; });
+      return known.sort(function (a, b) { return a.focal - b.focal || b.synced - a.synced; })[0] || null;
+    };
+    var lensWide = pool.filter(function (t) { return isWide(t.lens); });
+    if (lensWide.length) return { track: shortest(lensWide) || lensWide.sort(function (a, b) { return b.synced - a.synced; })[0], by: shortest(lensWide) ? "focal" : "lens", lensWide: lensWide };
+    var any = shortest(pool);
+    return any ? { track: any, by: "focal only", lensWide: [] } : null;
+  }
+
+  /** How a camera is named in logs: its folder (cam_2), else its body name (A7S3_1). */
+  function label(t) { return t.folder || t.body; }
+  function mm(f) { return f === null || f === undefined ? "" : (Math.round(f * 10) / 10) + " mm"; }
+
+  /** One camera in plain words: "cam_2 (A7S3_1, the wide: 24-70mm at 52.7 mm)". */
+  function describe(t) {
+    var lens = ((t.lens || "").match(/\d+(?:-\d+)?mm/) || [])[0] || t.lens || "";
+    var how = [lens, t.focal ? "at " + mm(t.focal) : ""].filter(Boolean).join(" ");
+    var what = (t.wide ? "the wide" : "closeup") + (how ? ": " + how : "");
+    return label(t) + " (" + (t.folder ? t.body + ", " : "") + what + ")";
+  }
 
   function plan(clips, opts) {
     opts = opts || {};
@@ -70,7 +114,12 @@
     // Cameras join the take whose audio they overlap most.
     var loose = [];
     cams.forEach(function (c) {
-      if (c.tc === null || c.tc === undefined) { loose.push(c); warnings.push(c.name + ": no timecode on its audio (not on the F6 splitter?), put at the end"); return; }
+      if (c.tc === null || c.tc === undefined) {
+        loose.push(c);
+        warnings.push(c.name + (c.soundTried ? ": no timecode on its audio, and its sound doesn't clearly match the recorder's: put at the end"
+          : ": no timecode on its audio (not on the F6 splitter?), put at the end"));
+        return;
+      }
       var best = null;
       takeList.forEach(function (t) {
         var a = delta(t.tc0, c.tc), ov = Math.min(a + c.frames, t.hi) - Math.max(a, t.lo);
@@ -92,30 +141,42 @@
     });
     loose.forEach(function (c) { c.start = pos; c.unsynced = true; pos += c.frames + gap; });
 
-    // Video tracks: one per camera. Two cameras can share a body name (two "A7S3-3"s), so a camera is body + lens;
-    // if that still overlaps itself, the overlapping clips get a track of their own. The wide (24-70) goes first,
-    // then by how much synced footage each has.
-    var groups = {};
-    cams.forEach(function (c) { var k = c.body + "|" + (c.lens || ""); (groups[k] = groups[k] || []).push(c); });
+    // Video tracks: one per camera. Two bodies can share a name (two "A7S3-3"s on the same lens), so a camera is its
+    // serial number when the clip has one, else its folder + body name + lens. If a camera still overlaps itself,
+    // the overlapping clips get a track of their own. The wide always goes first (V1, even if its clips couldn't be
+    // synced: they're flagged), then the cameras with synced footage: in folder order when they have folders
+    // (cam_1, cam_3), else most footage first; then by name.
+    var groups = {}, order = [];
+    cams.forEach(function (c) {
+      var k = c.serial ? "serial " + c.serial : (c.folder || "") + "|" + c.body + "|" + (c.lens || "");
+      if (!groups[k]) { groups[k] = []; order.push(k); }
+      groups[k].push(c);
+    });
     var tracks = [];
-    Object.keys(groups).forEach(function (k) {
+    order.forEach(function (k) {
       var mine = [];
       groups[k].sort(function (a, b) { return a.start - b.start; }).forEach(function (c) {
         var t = mine.filter(function (x) { var last = x.clips[x.clips.length - 1]; return last.start + last.frames <= c.start; })[0];
-        if (!t) { t = { body: c.body, lens: c.lens || null, clips: [] }; mine.push(t); tracks.push(t); }
+        if (!t) { t = { body: c.body, lens: c.lens || null, folder: c.folder || null, serial: c.serial || null, clips: [] }; mine.push(t); tracks.push(t); }
         t.clips.push(c);
       });
     });
     tracks.forEach(function (t) {
-      t.wide = isWide(t.lens);
+      t.focal = trackFocal(t);
       t.synced = t.clips.reduce(function (s, c) { return s + (c.unsynced ? 0 : c.frames); }, 0);
     });
+    var pick = pickWide(tracks);
+    tracks.forEach(function (t) { t.wide = !!pick && t === pick.track; t.role = t.wide ? "wide" : "closeup"; });
     tracks.sort(function (a, b) {
-      return (b.synced > 0) - (a.synced > 0) || (b.wide ? 1 : 0) - (a.wide ? 1 : 0) || b.synced - a.synced || (a.body < b.body ? -1 : 1);
+      var byName = (label(a) < label(b) ? -1 : label(a) > label(b) ? 1 : 0) || ((a.serial || "") < (b.serial || "") ? -1 : 1);
+      return (b.wide ? 1 : 0) - (a.wide ? 1 : 0) || (b.synced > 0) - (a.synced > 0) ||
+        (a.folder && b.folder ? byName : b.synced - a.synced || byName);
     });
-    var wides = tracks.filter(function (t) { return t.wide && t.synced; });
-    if (opts.expectWide !== false && tracks.length && !tracks[0].wide) warnings.push("no camera has the 24-70 lens: couldn't tell which is the wide, so V1 is " + tracks[0].body);
-    if (wides.length > 1) warnings.push("more than one camera has the 24-70 lens; V1 is the one with the most footage (" + wides[0].body + ")");
+    if (opts.expectWide !== false && tracks.length) {
+      if (!pick) warnings.push("no camera has the 24-70 lens" + (tracks.every(function (t) { return isTele(t.lens); }) ? " (only closeup lenses)" : " and no clip says its focal length") + ": couldn't tell which is the wide, so V1 is " + label(tracks[0]));
+      else if (pick.by === "focal only") warnings.push("no camera has the 24-70 lens: the wide is the one at the shortest focal length, " + label(pick.track) + " at " + mm(pick.track.focal));
+      if (pick && pick.by === "lens" && pick.lensWide.length > 1) warnings.push("more than one camera has the 24-70 lens and their clips don't say how far they're zoomed in; V1 is the one with the most footage (" + label(pick.track) + ")");
+    }
 
     var allWavs = takeList.reduce(function (a, t) { return a.concat(t.wavs); }, []);
     var channels = allWavs.reduce(function (m, w) { return Math.max(m, w.channels || 0); }, 0);
@@ -149,5 +210,5 @@
     return { episode: episode, promos: promos };
   }
 
-  return { FPS: FPS, plan: plan, split: split, delta: delta, isWide: isWide };
+  return { FPS: FPS, plan: plan, split: split, delta: delta, isWide: isWide, isTele: isTele, label: label, describe: describe };
 });

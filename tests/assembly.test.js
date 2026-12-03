@@ -50,6 +50,46 @@ test("assembly: the show's name comes from the project file, before the episode 
   assert.equal(LA.showFromFolder(path.join("M:", "#serial", "margin_notes", "2026", "20260811_015_nightingale")), "margin_notes");
 });
 
+test("assembly: dates in a project's name aren't part of the show's name, and the number may have more or fewer zeros", () => {
+  assert.equal(LA.showFromProject("M:\\x\\20261012_my_show_42_to_teach.prproj", "42"), "my_show", "date first");
+  assert.equal(LA.showFromProject("M:\\x\\my_show_20261130_48_balance.prproj", "48"), "my_show", "date after the show");
+  assert.equal(LA.showFromProject("M:\\x\\my_show_20261130_48_balance.prproj", "048"), "my_show", "folder 048, project 48");
+  assert.equal(LA.showFromProject("M:\\x\\my_show_048_25.2.prproj", "48"), "my_show", "folder 48, project 048");
+  assert.equal(LA.showFromProject("M:\\x\\my_show_20261130_20_x.prproj", "20"), "my_show", "an episode number that starts like a date");
+  assert.equal(LA.showFromProject("M:\\x\\20261130_48_balance.prproj", "48"), null, "no show in the name");
+});
+
+test("assembly: the show's folder is the one holding #global, with or without a season folder", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "podgrip-"));
+  try {
+    const flat = path.join(root, "shows", "my_show"), seasons = path.join(root, "shows", "other_show");
+    [path.join(flat, "#global"), path.join(seasons, "#global"), path.join(seasons, "season_2")].forEach((d) => fs.mkdirSync(d, { recursive: true }));
+    assert.equal(LA.showFromFolder(path.join(flat, "20261130_048_balance")), "my_show", "no season level");
+    assert.equal(LA.showFromFolder(path.join(seasons, "season_2", "20261130_048_balance")), "other_show");
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test("assembly: with no project open (the command line), the show is read off the episode's own project", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "podgrip-"));
+  try {
+    const ep = path.join(root, "shows", "my_show", "20261130_48_balance"), prem = path.join(ep, "project_files", "premiere");
+    fs.mkdirSync(path.join(prem, "Adobe Premiere Pro Auto-Save"), { recursive: true });
+    fs.writeFileSync(path.join(prem, "Adobe Premiere Pro Auto-Save", "zz_48.prproj"), "");
+    fs.writeFileSync(path.join(prem, "notes_without_number.prproj"), "");
+    assert.equal(LA.showFromEpisode(ep, "48"), null, "no project with the episode's number: auto-saves aren't read");
+    fs.writeFileSync(path.join(prem, "ms_20261130_48_balance.prproj"), "");
+    assert.equal(LA.showFromEpisode(ep, "48"), "ms");
+    const old = path.join(root, "shows", "my_show", "20261001_41_goals");   // a project right in project_files, as in some older episodes
+    fs.mkdirSync(path.join(old, "project_files"), { recursive: true });
+    fs.writeFileSync(path.join(old, "project_files", "20261001_ms_41_goals.prproj"), "");
+    assert.equal(LA.showFromEpisode(old, "041"), "ms");
+    const spaced = path.join(root, "shows", "my_show", "20261111_247_title");   // "project files", with a space
+    fs.mkdirSync(path.join(spaced, "project files"), { recursive: true });
+    fs.writeFileSync(path.join(spaced, "project files", "my_show_247_25.2.prproj"), "");
+    assert.equal(LA.showFromEpisode(spaced, "247"), "my_show");
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
 test("assembly: ffmpeg is found from an explicit path first, and falls back to PATH", () => {
   const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "podgrip-")), "ffmpeg.exe");
   fs.writeFileSync(f, "");

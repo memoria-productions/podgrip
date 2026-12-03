@@ -4,7 +4,7 @@ PodGrip is a Premiere Pro plugin (planned) that assembles a whole Classical et c
 
 ## Layout
 - PodGrip's own code:
-  - `engine/ltc.js`, `bwf.js`, `sync.js`, `xmeml.js`, `xml.js` and `assemble.js` (pure, UMD);
+  - `engine/ltc.js`, `bwf.js`, `rtmd.js`, `audiosync.js`, `sync.js`, `xmeml.js`, `xml.js` and `assemble.js` (pure, UMD);
   - `lib/` (Node-only helpers: `episode.js`, and `assembly.js`, which runs "Begin episode assembly" for both the panel and the CLI);
   - `cli/podgrip.js` (`timecode`, `sync`, `assemble`);
   - the Premiere panel: `CSXS/manifest.xml`, `client/` (page and `panel.js`, with Node enabled), `host/host.jsx` (ExtendScript, ES3, tested against a fake Premiere in `tests/host.test.js`), `install/install.ps1`.
@@ -21,6 +21,7 @@ PodGrip is a Premiere Pro plugin (planned) that assembles a whole Classical et c
 - **Timecode:**
   - The F6 TC out feeds every camera's mic input, so camera timecode is **LTC on audio channel 1**.
   - Channel 2 is noise: the cameras record **no room sound**, so audio cross-correlation can't sync them.
+  - Other shows (The Homeschool Journal) do the opposite: no timecode, but the cameras record the room. Clips with no timecode are matched to the recorder by sound (`engine/audiosync.js`). Against David's own sync that's within 20 ms, and it finds nothing on Classical et cetera's cameras.
   - The camera's own timecode (MP4 tmcd and the M01.XML sidecar) is a free-running clock per body. Never use it.
   - `ltc.CALIBRATE_FRAMES = -1` matches Resolve's stamp.
 - **F6 WAVs:**
@@ -32,8 +33,16 @@ PodGrip is a Premiere Pro plugin (planned) that assembles a whole Classical et c
   - They get renamed after projects and XMLs were made. Find files by name within the episode folder, not by stored path.
   - Typos are real in past episodes: `peoject_files`, `classical_et_ceterea_<ep>_25.2.prproj` (eps 230–246).
   - The template is now spelled right: `#global\project_files\premiere_pro\classical_et_cetera_###_25.2.prproj` (David renamed it 2026-11-06). PodGrip names everything after the project file (`lib/assembly.js` `showFromProject`), so new episodes come out `classical_et_cetera_<ep>…`.
+  - The show's name leaves out `yyyymmdd` dates: The Homeschool Journal's projects (`20261012_hsj_42_…`, `hsj_20261130_48_…`) give `hsj`. The command line reads it off the episode's own project too (`showFromEpisode`), so old Classical et cetera eps (230–246) come out `classical_et_ceterea_…` there as in the panel.
+  - Since ep 247 the folder is `project files` (with a space), not `project_files`.
 - **The M: drive** is a network share. Read footage in place and never write to it. The one exception, agreed with David: the panel writes `classical_et_cetera_<ep>_assembly.xml` next to the episode project in `<episode>\project_files\premiere\`. Never write to the template project or to `media\`.
-- **The wide camera** is the 24-70 lens (Sony sidecar `<Lens modelName>`). Which body or angle is the wide changes from episode to episode.
+- **The show LUT is chosen, never discovered** (David, 2026-11-30: others will use PodGrip with their own folders, and a guess could be the wrong look). The panel remembers the chosen file per show, per PC. For reference, Classical et cetera keeps its LUTs in `#global\media\generated\color`, Margin Notes in `#global\media\color`.
+- **The wide camera** is the 24-70 at its widest (David, 2026-12-02).
+  - The lens comes from the Sony sidecar `<Lens modelName>`. The focal length comes from the clip's own per-frame metadata (`engine/rtmd.js`), because the sidecar doesn't have it.
+  - A second 24-70 zoomed in is a closeup. A 70-200 is always a closeup.
+  - Which body or angle is the wide changes from episode to episode.
+- **A camera is its body serial** (from the same metadata). Two bodies can share a name: both `A7S3-3`s are on 70-200s. The sidecar's serial is always 4294967295, so don't use it.
+- **Footage can be in camera subfolders** (`footage\cam_1\`…); the folders don't say which camera is the wide.
 
 ## Releases (like PodCutter's)
 - GitHub: `memoria-productions/podgrip`, public, so the in-panel updater (`lib/updater.js`) can read releases without a login.
