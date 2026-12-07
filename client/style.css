@@ -1,5 +1,5 @@
 :root {
-  --bg: #1d1d1d; --card: #262626; --line: #3a3a3a;
+  --bg: #1d1d1d; --card: #262626; --card2: #2e2e2e; --line: #3a3a3a;
   --text: #e6e6e6; --muted: #9a9a9a; --accent: #4f8cff; --accent2: #3a6fd8;
   --ok: #49c78a; --warn: #e6b450; --err: #ef5d5d;
   --font: -apple-system, "Segoe UI", system-ui, sans-serif;
@@ -8,14 +8,16 @@
 html, body { margin: 0; background: var(--bg); color: var(--text); font: 12px/1.45 var(--font); }
 .app { padding: 0 10px 40px; }
 .topbar { display: flex; align-items: center; gap: 8px; padding: 10px 0; }
-.brand { font-weight: 600; font-size: 13px; flex: 1; }
+.brand { font-weight: 700; font-size: 13px; white-space: nowrap; }
+.seq { flex: 1; min-width: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .logo { color: var(--accent); }
 .muted { color: var(--muted); }
+.small { font-size: 11px; }
 .hidden { display: none !important; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 10px; margin-bottom: 10px; }
 h2 { font-size: 12px; margin: 0 0 6px; font-weight: 600; }
 p { margin: 0; }
-.btn { background: #333; color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 6px 10px; cursor: pointer; font: inherit; }
+.btn { background: var(--card2); color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 6px 10px; cursor: pointer; font: inherit; }
 .btn:hover:not(:disabled) { border-color: var(--accent); }
 .btn:disabled { opacity: .45; cursor: default; }
 .btn.primary { background: var(--accent2); border-color: var(--accent2); color: #fff; font-weight: 600; }
@@ -25,18 +27,16 @@ p { margin: 0; }
 .kv { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; }
 .kv b { font-weight: 400; color: var(--muted); }
 .kv span { overflow-wrap: anywhere; }
-.steps { margin: 10px 0 0; padding-left: 20px; color: var(--muted); }
-.steps li { margin: 3px 0; }
-.steps li.doing { color: var(--text); }
-.steps li.done { color: var(--ok); }
-.steps li.failed { color: var(--err); }
 .status { margin-top: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .status.ok { color: var(--ok); }
 .status.warn { color: var(--warn); }
 .status.err { color: var(--err); }
 .field { display: block; margin: 8px 0 4px; color: var(--muted); }
 .field input, .field select { display: block; width: 100%; margin-top: 3px; background: #1a1a1a; color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 5px 6px; font: inherit; }
-.check { display: block; margin: 4px 0; }
+.opt { display: flex; align-items: center; gap: 6px; margin: 6px 0; cursor: pointer; }
+.opt input { margin: 0; }
+.inline { display: flex; align-items: center; gap: 6px; margin: 4px 0; }
+.path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row { display: flex; gap: 6px; margin: 6px 0; }
 .row .btn { flex: 1; }
 .update { display: flex; align-items: center; gap: 8px; border-color: var(--accent2); }
@@ -44,3 +44,57 @@ p { margin: 0; }
 .warnings { color: var(--warn); margin: 6px 0 0; padding-left: 16px; }
 summary { cursor: pointer; color: var(--muted); }
 .log { max-height: 260px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 11px/1.4 Consolas, monospace; color: var(--muted); margin: 8px 0 0; }
+
+/* The four steps: show setup, episode, assemble, multicam (as in PodCutter's Multicam tab) */
+.step { display: block; background: var(--card); border: 1px solid var(--line); border-radius: 8px; margin-bottom: 10px; }
+.step-head { display: flex; align-items: center; gap: 8px; padding: 9px 10px; list-style: none; }
+summary.step-head { cursor: pointer; color: var(--text); }
+summary.step-head::-webkit-details-marker { display: none; }
+summary.step-head::after { content: "\25BE"; color: var(--muted); margin-left: 2px; }
+details.step:not([open]) > summary.step-head::after { content: "\25B8"; }
+.step-num { width: 20px; height: 20px; flex: none; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  font-size: 11px; font-weight: 700; background: var(--card2); border: 1px solid var(--line); color: var(--muted); }
+.step.current { border-color: var(--accent2); }
+.step.current .step-num { background: var(--accent2); border-color: var(--accent2); color: #fff; }
+.step.done .step-num { background: transparent; border-color: var(--ok); color: var(--ok); font-size: 0; }
+.step.done .step-num::before { content: "\2713"; font-size: 12px; }
+.step-title { font-weight: 600; font-size: 13px; white-space: nowrap; }
+.step-sum { flex: 1; min-width: 0; color: var(--muted); font-size: 11px; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.step-body { padding: 0 10px 10px; }
+.step.locked .step-body { opacity: .55; }
+
+.checklist { display: grid; gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.check { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 8px; align-items: start; background: var(--card2); padding: 7px 8px; }
+.check-mark { width: 14px; height: 14px; margin-top: 1px; border-radius: 50%; border: 1.5px solid #666; }
+.check.ok .check-mark { border-color: var(--ok); background: var(--ok); position: relative; }
+.check.ok .check-mark::before { content: "\2713"; position: absolute; inset: 0; color: #1d1d1d; font-size: 10px; font-weight: 800; text-align: center; line-height: 12px; }
+.check.todo .check-mark { border-color: var(--accent); }
+.check-text { line-height: 1.45; overflow-wrap: anywhere; }
+.check-text b { font-weight: 600; }
+
+/* What Begin does, ticked as it goes: a mark as well as a colour */
+.progress { list-style: none; margin: 10px 0 0; padding: 0; color: var(--muted); }
+.progress li { margin: 3px 0; padding-left: 18px; position: relative; }
+.progress li::before { content: "\25CB"; position: absolute; left: 2px; }
+.progress li.doing { color: var(--text); }
+.progress li.doing::before { content: "\25B8"; color: var(--accent); }
+.progress li.done { color: var(--ok); }
+.progress li.done::before { content: "\2713"; }
+.progress li.failed { color: var(--err); }
+.progress li.failed::before { content: "\2715"; }
+
+.howto { margin: 0 0 10px; padding-left: 18px; }
+.howto li { margin: 0 0 5px; line-height: 1.45; }
+.howto b { font-weight: 600; }
+
+/* More: the rarely used tools, folded away */
+.more > summary { list-style: none; padding: 6px 2px; color: var(--muted); }
+.more > summary::-webkit-details-marker { display: none; }
+.more > summary::before { content: "\25B8  "; }
+.more[open] > summary::before { content: "\25BE  "; }
+.more[open] > summary { margin-bottom: 6px; }
+details.card.fold > summary { list-style: none; color: var(--text); }
+details.card.fold > summary::-webkit-details-marker { display: none; }
+details.card.fold > summary::before { content: "\25B8  "; color: var(--muted); }
+details.card.fold[open] > summary::before { content: "\25BE  "; }
+details.card.fold[open] > summary { margin-bottom: 8px; }

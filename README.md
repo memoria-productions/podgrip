@@ -20,21 +20,22 @@ Early. What works today:
   - To set up an episode:
     - Copy the media into `media\captured\footage` and `sync_sound`.
     - Copy your template into `<episode>\project_files\premiere\`, rename it (for example `classical_et_cetera_245.prproj`) and open it.
-  - **Any show:** everything is named after the show, read off the project file's name: what comes before the episode number. `margin_notes_015_25.2.prproj` gives `margin_notes_015 (Sync)`, `margin_notes_015 (Program)` and `margin_notes_015_assembly.xml`. The Episode box shows the show it found.
+  - **Any show:** everything is named after the show, read off the project file's name: what comes before the episode number. `margin_notes_015_25.2.prproj` gives `margin_notes_015 (Sync)`, `margin_notes_015 (Program)` and `margin_notes_015_assembly.xml`. The panel's top line shows the show it found.
     - **Dates don't count:** `20261012_my_show_42_title.prproj` and `my_show_20261130_48_title.prproj` both give `my_show`. The number may have more or fewer zeros than the folder's (folder `048`, project `my_show_48`).
     - **No show in the project's name** (`20261130_48_title.prproj`): the show's folder is used, the one holding `#global`, with or without a season folder between it and the episode.
     - **The command line** reads the show off the episode's own project in `project_files` (or `project files`), else off the folders, or takes `--show`.
-  - Then press **Begin episode assembly**. The panel:
+  - **The panel is four numbered steps**, as in PodCutter: **1 Show setup** (the show LUT), **2 Episode** (a checklist: the project in an episode folder, the footage, the F6 audio, each saying what to do when it isn't there yet), **3 Assemble** and **4 Make the multicam**. A step that's done gets a tick and folds to one line; the next one to do is outlined in blue; steps that can't run yet are dimmed. Opening an episode that's already assembled (its PodGrip bin is there) goes straight to step 4. Set up a show, Updates and the Log are under **More** at the bottom.
+  - Then press **Begin episode assembly** (step 3). The panel:
     1. renames the template's `###` sequences to the episode number;
     2. reads the timecode and syncs;
     3. writes `classical_et_cetera_<ep>_assembly.xml` next to the project;
     4. imports it, with no dialog, into a **PodGrip** bin: `(Sync)`, `promos (Sync)`, the nests `<ep>_b_cam` / `<ep>_a_cam`, and `classical_et_cetera_<ep> (Program)` with the mics on A1–A4;
-    5. the show LUT comes in with it (if ticked under **Show LUT**): Lumetri Color on each camera clip in the nests.
+    5. the show LUT comes in with it (if ticked in **Show setup**): Lumetri Color on each camera clip in the nests.
   - It then tells you the one step left: make `<ep>_mc` from the nests (Create Multi-Camera Source Sequence, name menu Custom, In Points).
   - **Place multicam** then puts `<ep>_mc` on V1 of the `(Program)` sequence at the start, video only. It locks the audio tracks while placing, removes the multicam's empty audio, and checks the mics on A1–A4 didn't move. From there, copy it into the template's main sequence.
   - **Show LUT:**
     - Choosing the show's LUT is part of setup ([Setting up a new PC](#setting-up-a-new-pc)). PodGrip never goes looking for one, since a guess could be the wrong look. **Choose LUT…** picks the file, wherever it's stored; the panel remembers it for every project of that show, on that PC.
-    - Until a LUT is chosen, or if the chosen file has moved, the Show LUT box says so in red as soon as the project opens. **Begin episode assembly** asks before going on without one.
+    - Until a LUT is chosen, or if the chosen file has moved, Show setup stays open and says so in red as soon as the project opens. **Begin episode assembly** asks before going on without one.
     - Each camera clip in the nests gets Lumetri Color with Creative › Look set to the LUT and Creative › Saturation to the number given (90 to start; empty gives Lumetri's default, 100).
     - It's written into the assembly XML. Premiere's scripting can't set Lumetri's Look to a LUT file, so there's no button for clips already in a sequence: for those (a promo's adjustment layer, say), copy Lumetri from a camera clip in a nest and paste its attributes.
   - **Install:**
@@ -115,7 +116,7 @@ Paths default to David's machine (`tools/paths.js`). Override any of them with a
 
 ## Setting up a new show
 
-If your show doesn't have folders yet, PodGrip can make them, so everything is where it looks. In the panel, open **Set up a show**; on the command line, use `podgrip init`. Both make the same thing:
+If your show doesn't have folders yet, PodGrip can make them, so everything is where it looks. In the panel, open **More › Set up a show**; on the command line, use `podgrip init`. Both make the same thing:
 
 ```
 <parent>\<show>\
@@ -159,12 +160,12 @@ Do this once per PC, and once per show, before the first episode. PodGrip never 
 
 1. **Install PodGrip** (see Install above) and restart Premiere.
 2. **Know where your show's LUT is.** Any folder works, as long as every PC that edits the show reaches it at the same path. Premiere saves the LUT's full path in the project, so a LUT on a drive another editor has mapped to a different letter goes missing for them.
-3. **Open one episode project of the show** (any episode). The Episode box shows the show PodGrip read off the project file's name, for example `margin_notes`.
-4. **Choose the show LUT.** Until you do, the Show LUT box says in red "Setup: choose the LUT for …".
+3. **Open one episode project of the show** (any episode). The panel's top line shows the show PodGrip read off the project file's name, for example `margin notes · 015`.
+4. **Choose the show LUT.** Until you do, step 1, Show setup, says in red "Setup: choose the LUT for …".
    1. Press **Choose LUT…**.
    2. Pick the LUT file (`.cube`, `.3dl`, `.look` or `.itx`).
 
-   The box then shows its name and "From" its folder. PodGrip remembers it for every project of that show on this PC. Another show (another project file name) gets its own choice.
+   Show setup then shows its name and "From" its folder. PodGrip remembers it for every project of that show on this PC. Another show (another project file name) gets its own choice.
 5. **Check the Creative saturation.** It starts at 90. Empty gives Lumetri's default, 100.
 6. **Then press Begin episode assembly.**
    - If the show still has no LUT, or the chosen file has moved, Begin asks before going on without one.

@@ -9,7 +9,8 @@
 <div class="app">
   <header class="topbar">
     <div class="brand"><span class="logo">&#9638;</span> PodGrip</div>
-    <span class="muted" id="ver"></span>
+    <span class="seq" id="epLine">Looking at the open project…</span>
+    <span class="muted small" id="ver"></span>
     <button id="btnRefresh" class="btn ghost small" title="Look at the open project again">Refresh</button>
   </header>
 
@@ -20,52 +21,59 @@
     <button id="btnUpdateLater" class="btn ghost small">Later</button>
   </div>
 
-  <section class="card">
-    <h2>Episode</h2>
-    <div id="epBox" class="muted">Looking at the open project…</div>
-  </section>
-
-  <section class="card">
-    <button id="btnBegin" class="btn primary wide" disabled>Begin episode assembly</button>
-    <ol class="steps" id="steps">
-      <li data-step="rename">Rename the template's ### sequences</li>
-      <li data-step="sync">Read the timecode and sync the footage and audio</li>
-      <li data-step="write">Write the assembly XML next to the project</li>
-      <li data-step="import">Import it into a PodGrip bin</li>
-      <li data-step="lut">Put the show LUT on the cameras in the nests</li>
-    </ol>
-    <div id="status" class="status"></div>
-  </section>
-
-  <section class="card hidden" id="nextBox">
-    <h2>Make the multicam, in Premiere</h2>
-    <p id="nextText"></p>
-  </section>
-
-  <section class="card">
-    <button id="btnPlace" class="btn wide" disabled>Place multicam</button>
-    <p class="muted" id="placeHelp">Once you've made the multicam from the nests: puts it on V1 of the (Program) sequence at the start, video only. The mics on A1–A4 aren't touched.</p>
-    <div id="placeStatus" class="status"></div>
-  </section>
-
-  <section class="card">
-    <h2>Show LUT</h2>
-    <label class="field">LUT
-      <select id="lutName"></select>
-    </label>
-    <div class="row">
-      <button id="btnLutChoose" class="btn ghost small" title="Pick this show's LUT file; PodGrip remembers it for every project of the show on this PC">Choose LUT…</button>
+  <details class="step" id="stepSetup" open>
+    <summary class="step-head"><span class="step-num">1</span><span class="step-title">Show setup</span><span class="step-sum" id="sumSetup"></span></summary>
+    <div class="step-body">
+      <label class="field">Show LUT
+        <select id="lutName"></select>
+      </label>
+      <div class="inline">
+        <span class="path muted" id="lutFolder"></span>
+        <button id="btnLutChoose" class="btn ghost small" title="Pick this show's LUT file; PodGrip remembers it for every project of the show on this PC">Choose LUT…</button>
+      </div>
+      <label class="field">Creative saturation
+        <input id="lutSat" placeholder="Empty: 100, Lumetri's default" />
+      </label>
+      <label class="opt"><input type="checkbox" id="lutOnBegin" checked /> Put it on the cameras when assembling</label>
+      <p class="muted small">Lumetri Color, with this LUT as the Creative Look, on every camera clip in the nests.</p>
+      <div id="lutStatus" class="status"></div>
     </div>
-    <div class="muted" id="lutFolder"></div>
-    <label class="field">Creative saturation
-      <input id="lutSat" placeholder="Empty: 100, Lumetri's default" />
-    </label>
-    <label class="check"><input type="checkbox" id="lutOnBegin" checked /> Put it on the cameras during Begin episode assembly</label>
-    <p class="muted">Begin episode assembly puts Lumetri Color on every camera clip in the nests, with Creative › Look set to this LUT and the Creative saturation. It comes in with the XML: Premiere's scripting can't set a Look on clips already in a sequence.</p>
-    <div id="lutStatus" class="status"></div>
+  </details>
+
+  <details class="step" id="stepEpisode" open>
+    <summary class="step-head"><span class="step-num">2</span><span class="step-title">Episode</span><span class="step-sum" id="sumEpisode"></span></summary>
+    <div class="step-body">
+      <div class="checklist" id="epChecks"></div>
+    </div>
+  </details>
+
+  <section class="step" id="stepAssemble">
+    <div class="step-head"><span class="step-num">3</span><span class="step-title">Assemble</span><span class="step-sum" id="sumAssemble"></span></div>
+    <div class="step-body">
+      <button id="btnBegin" class="btn primary wide" disabled>Begin episode assembly</button>
+      <ol class="progress" id="steps">
+        <li data-step="rename">Rename the template's ### sequences</li>
+        <li data-step="sync">Read the timecode, sync footage and audio</li>
+        <li data-step="write">Write the assembly XML next to the project</li>
+        <li data-step="import">Import it into a PodGrip bin</li>
+        <li data-step="lut">Show LUT on the cameras in the nests</li>
+      </ol>
+      <div id="status" class="status"></div>
+    </div>
   </section>
 
-  <details class="card" id="setupBox">
+  <section class="step" id="stepMulticam">
+    <div class="step-head"><span class="step-num">4</span><span class="step-title">Make the multicam</span><span class="step-sum" id="sumMulticam"></span></div>
+    <div class="step-body">
+      <ol class="howto" id="mcHow"></ol>
+      <button id="btnPlace" class="btn wide" disabled>Place multicam</button>
+      <div id="placeStatus" class="status"></div>
+    </div>
+  </section>
+
+  <details class="more" id="moreBox">
+    <summary>More <small class="muted">set up a show, updates, log</small></summary>
+  <details class="card fold" id="setupBox">
     <summary>Set up a show</summary>
     <p class="muted">Makes a new show's folders the way PodGrip expects them: the show, its #global folder (template project and a folder for LUTs), a season and a first episode. It shows you everything first, and never changes anything that's already there.</p>
     <label class="field">Put the show in
@@ -82,7 +90,7 @@
       <input id="setupTemplate" placeholder="Optional: a .prproj to copy as the show's template" />
     </label>
     <div class="row"><button id="btnSetupTemplate" class="btn ghost small">Choose project…</button></div>
-    <label class="check"><input type="checkbox" id="setupEpisode" checked /> Also make the first episode</label>
+    <label class="opt"><input type="checkbox" id="setupEpisode" checked /> Also make the first episode</label>
     <label class="field">Episode numbers
       <select id="setupDigits">
         <option value="auto">Like the show's episodes (new show: 3 digits)</option>
@@ -108,13 +116,13 @@
     <div id="setupStatus" class="status"></div>
   </details>
 
-  <details class="card" id="updatesBox">
+  <details class="card fold" id="updatesBox">
     <summary>Updates</summary>
     <div class="kv" style="margin-top:8px"><b>Installed</b><span id="verInstalled"></span><b>Latest</b><span id="verLatest">not checked yet</span></div>
     <label class="field">Update folder
       <input id="updateFolder" placeholder="Optional: a shared folder with PodGrip-x.y.z-Windows.zip files" />
     </label>
-    <label class="check"><input type="checkbox" id="updateGithub" checked /> Also check GitHub releases</label>
+    <label class="opt"><input type="checkbox" id="updateGithub" checked /> Also check GitHub releases</label>
     <div class="row">
       <button id="btnCheckUpdates" class="btn">Check for updates</button>
       <button id="btnInstallUpdate" class="btn primary" disabled>Install update</button>
@@ -125,9 +133,10 @@
     <div id="updateStatus" class="muted"></div>
   </details>
 
-  <details class="card">
+  <details class="card fold" id="logBox">
     <summary>Log</summary>
     <pre id="log" class="log"></pre>
+  </details>
   </details>
 </div>
 <script src="./lib/CSInterface.js"></script>

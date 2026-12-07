@@ -43,61 +43,149 @@
     });
   }
 
-  function kv(rows) {
-    var box = document.createElement("div");
-    box.className = "kv";
+  // ------------------------------------------------------------ the four steps
+  // 1 Show setup, 2 Episode, 3 Assemble, 4 Make the multicam, as in PodCutter's Multicam tab: each one is done (a
+  // tick), current (the next thing to do), or locked (dimmed, waiting on an earlier step).
+  var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  function prettyDate(d) {
+    var m = /^(\d{4})(\d\d)(\d\d)$/.exec(String(d || ""));
+    return m && +m[2] >= 1 && +m[2] <= 12 ? (+m[3]) + " " + MONTHS[+m[2] - 1] + " " + m[1] : String(d || "");
+  }
+  function plural(n, one, many) { return n + " " + (n === 1 ? one : many); }
+
+  /** The episode checklist: one row per thing Begin needs, each with what to do when it isn't there yet. */
+  function episodeChecks(rows) {
+    var box = $("epChecks");
+    box.textContent = "";
     rows.forEach(function (r) {
-      var k = document.createElement("b"), v = document.createElement("span");
-      k.textContent = r[0]; v.textContent = r[1];
-      box.appendChild(k); box.appendChild(v);
+      var row = document.createElement("div"), mark = document.createElement("span"), text = document.createElement("div"), b = document.createElement("b");
+      row.className = "check " + (r.ok ? "ok" : "todo");
+      mark.className = "check-mark";
+      text.className = "check-text";
+      b.textContent = r.title;
+      text.appendChild(b);
+      text.appendChild(document.createTextNode(": " + r.text));
+      row.appendChild(mark); row.appendChild(text);
+      box.appendChild(row);
     });
-    return box;
   }
 
-  function showEpisode(msg, rows) {
-    var box = $("epBox");
+  function setStep(id, how, summary) {
+    var el = $(id);
+    el.classList.remove("done", "current", "locked");
+    if (how) el.classList.add(how);
+    if (summary !== undefined) $("sum" + id.replace(/^step/, "")).textContent = summary;
+  }
+
+  /** The nests' and the multicam's names: from this run of Begin, else from the PodGrip bin, else the usual ones. */
+  function multicamNames() {
+    var ep = state.info ? state.info.ep : "<ep>", n = mcNames();   // "<ep>" until an episode is open
+    var nests = state.nests && state.nests.length ? state.nests : [ep + "_b_cam", ep + "_a_cam"];
+    return { nests: nests, mc: n.mc, main: n.main };
+  }
+
+  function fillHowto() {
+    var n = multicamNames(), box = $("mcHow");
+    var lines = [
+      ["In the " + BIN + " bin, select ", n.nests.join(" and "), ", then right-click › Create Multi-Camera Source Sequence."],
+      ["Name: Custom, typed as ", n.mc, ". Synchronize Point: In Points. Camera Names: Use Clip Names."],
+      ["Press Place multicam: it puts ", n.mc, " on V1 of " + n.main + " at the start. The mics on A1–A4 stay where they are."]
+    ];
     box.textContent = "";
-    box.className = rows ? "" : "muted";
-    if (msg) { var p = document.createElement("p"); p.textContent = msg; box.appendChild(p); }
-    if (rows) box.appendChild(kv(rows));
+    lines.forEach(function (l) {
+      var li = document.createElement("li"), b = document.createElement("b");
+      b.textContent = l[1];
+      li.appendChild(document.createTextNode(l[0])); li.appendChild(b); li.appendChild(document.createTextNode(l[2]));
+      box.appendChild(li);
+    });
+  }
+
+  /** Work out each step's state from what PodGrip knows, and open the current one. */
+  function updateSteps() {
+    var lut = lutChoice(), lutOff = !$("lutOnBegin").checked;
+    var noShow = !state.show, setupOk = !noShow && (lutOff || !lut.error);
+    var sat = lut.saturation === null || lut.saturation === undefined ? 100 : lut.saturation;
+    var setupSum = noShow ? "Open an episode project first" : lutOff ? "LUT left off" : lut.error ? "Choose the show LUT" :
+      path.basename(lut.file).replace(/\.\w+$/, "") + " · saturation " + sat;
+    var epOk = !!(state.dir && state.media && state.media.cameras.length && state.media.wavs.length);
+    var epSum = state.info ? state.info.ep + " · " + state.info.slug.replace(/_/g, " ") : state.project === undefined ? "" : "No episode folder";
+    var assembled = !!state.assembled, placed = !!state.placed;
+
+    var current = noShow ? "stepEpisode" : !setupOk ? "stepSetup" : !epOk ? "stepEpisode" : !assembled ? "stepAssemble" : !placed ? "stepMulticam" : null;
+    setStep("stepSetup", setupOk ? "done" : noShow ? null : "current", setupSum);
+    setStep("stepEpisode", epOk ? "done" : current === "stepEpisode" ? "current" : null, epSum);
+    setStep("stepAssemble", assembled ? "done" : !epOk ? "locked" : current === "stepAssemble" ? "current" : null,
+      assembled ? "In the " + BIN + " bin" : "");
+    setStep("stepMulticam", placed ? "done" : !assembled ? "locked" : "current", placed ? multicamNames().mc + " placed" : "");
+
+    // A step that's done folds to its one-line summary; the one to do next opens. Only on a change, so a step you
+    // opened yourself stays open.
+    if (state.lastCurrent !== current) {
+      $("stepSetup").open = current === "stepSetup";
+      $("stepEpisode").open = !epOk || current === "stepSetup";
+      state.lastCurrent = current;
+    }
+    // Begin is the main button only while assembling is the next thing to do.
+    var begin = $("btnBegin");
+    begin.classList.toggle("primary", !assembled);
+    begin.textContent = assembled ? "Assemble again" : "Begin episode assembly";
+    $("steps").classList.toggle("hidden", assembled && !state.ran);
+    $("btnPlace").classList.toggle("primary", assembled && !placed);
+    fillHowto();
   }
 
   /** Look at the open project: which episode folder it's in, and what's been copied into it. */
   function refresh() {
-    state.dir = state.info = state.show = null;
+    state.dir = state.info = state.show = state.media = null;
+    state.project = undefined;
+    state.assembled = state.placed = state.ran = false; state.nests = null; state.lastCurrent = "";
+    resetSteps(); status("");
     $("btnBegin").disabled = true;
     $("btnPlace").disabled = true;
+    var notHere = function (title, text) { episodeChecks([{ ok: false, title: title, text: text }]); };
     return callHost("ping").then(function (r) {
       state.project = r.projectPath;
-      if (!state.project) return showEpisode("Save the project into the episode's project_files\\premiere folder first.");
+      if (!state.project) { $("epLine").textContent = "Untitled project"; return notHere("Project", "save it in the episode's project_files\\premiere folder first, then press Refresh."); }
       state.dir = state.LA.episodeDir(state.project);
-      if (!state.dir) return showEpisode("This project isn't inside an episode folder named yyyymmdd_<episode number>_title (the number has 2 to 4 digits, like 20261130_48_title). Save it in <episode>\\project_files\\premiere\\.");
+      if (!state.dir) {
+        $("epLine").textContent = path.basename(state.project);
+        return notHere("Project", path.basename(state.project) + " isn't inside an episode folder. Save it in <episode>\\project_files\\premiere\\, where the episode folder is named yyyymmdd_<number>_title (like 20261130_48_title), then press Refresh.");
+      }
       state.info = state.E.folderInfo(state.dir);
       // Sequences and the XML are named after the show, read off the project file (margin_notes_015.prproj),
       // else off the folders when the project's name has none (20261130_48_title.prproj).
       state.show = state.LA.showFromProject(state.project, state.info.ep) || state.LA.showFromFolder(state.dir);
       $("btnPlace").disabled = false;
       fillLuts();
-      var m = state.E.listMedia(state.dir);
-      showEpisode(null, [
-        ["Show", state.show || "(none)"], ["Episode", state.info.ep], ["Title", state.info.slug.replace(/_/g, " ")], ["Recorded", state.info.date],
-        ["Project", path.basename(state.project)], ["Cameras", m.cameras.length + " clip(s) in footage"], ["Audio", m.wavs.length + " WAV(s) in sync_sound"]
+      var m = state.media = state.E.listMedia(state.dir);
+      $("epLine").textContent = showName() + " · " + state.info.ep;
+      $("epLine").title = state.project;
+      episodeChecks([
+        { ok: true, title: "Project", text: path.basename(state.project) + ", episode " + state.info.ep + " of " + showName() + ", recorded " + prettyDate(state.info.date) },
+        { ok: m.cameras.length > 0, title: "Footage", text: m.cameras.length ? plural(m.cameras.length, "camera clip", "camera clips") + " in media\\captured\\footage" :
+          "none yet. Copy the camera cards into media\\captured\\footage, then press Refresh." },
+        { ok: m.wavs.length > 0, title: "F6 audio", text: m.wavs.length ? plural(m.wavs.length, "WAV", "WAVs") + " in media\\captured\\sync_sound" :
+          "none yet. Copy the recorder's WAVs into media\\captured\\sync_sound, then press Refresh." }
       ]);
-      if (!m.cameras.length || !m.wavs.length) return status("Copy the footage into media\\captured\\footage and the F6 WAVs into media\\captured\\sync_sound, then press Refresh.", "warn");
-      $("btnBegin").disabled = false;
+      $("btnBegin").disabled = !(m.cameras.length && m.wavs.length);
       status("");
-    }).catch(function (e) { showEpisode(e.message); });
+      // Already assembled (the PodGrip bin is there): go straight to making the multicam.
+      return callHost("findBin", [BIN]).then(function (b) {
+        state.assembled = b.exists && b.items.length > 0;
+        state.nests = b.items.filter(function (n) { return /_cam$/.test(n); });
+      }, function () { /* not knowing only means step 3 isn't ticked */ });
+    }).catch(function (e) { notHere("Project", e.message); }).then(updateSteps);
   }
 
   function begin() {
     if (state.busy || !state.dir) return;
     // Say so before the long part, not after it: no LUT means the cameras come in without the show look.
     if ($("lutOnBegin").checked && lutChoice().error &&
-        !window.confirm("There's no show LUT ready for " + showName() + " (see Show LUT), so the cameras would come in without it.\n\n" +
+        !window.confirm("There's no show LUT ready for " + showName() + " (step 1, Show setup), so the cameras would come in without it.\n\n" +
                         "Press Cancel to choose it first (Choose LUT…), or OK to assemble without it.")) return;
     var ep = state.info.ep, prep = null, xml = null, had = false;
-    state.busy = true; $("btnBegin").disabled = true; $("nextBox").classList.add("hidden");
-    resetSteps(); status("");
+    state.busy = true; $("btnBegin").disabled = true;
+    resetSteps(); status(""); state.ran = true; $("steps").classList.remove("hidden");
     log("— Begin episode assembly: " + path.basename(state.dir));
 
     callHost("findBin", [BIN]).then(function (r) {
@@ -147,21 +235,18 @@
       var n = prep.names, warn = prep.warnings.length ? "\n\nCheck these: " + prep.warnings.join("; ") : "";
       status("Assembled episode " + ep + ": " + [n.sync].concat(prep.promos ? [n.promos] : [], n.nests, [n.main]).join(", ") + " are in the " + BIN + " bin." + warn,
         prep.warnings.length ? "warn" : "ok");
-      $("nextText").textContent = "Select " + n.nests.join(" and ") + " in the " + BIN + " bin, right-click › Create Multi-Camera Source Sequence. " +
-        "At the top, set the name menu to Custom and type " + n.mc + " (\"Video Clip Name +\" would add the clip's name in front). " +
-        "Synchronize Point: In Points; Camera Names: Use Clip Names. Put it on V1 of " + n.main +
-        " at the start, where the marker is: the Place multicam button below does that. The mics are already on A1–A4.";
-      $("nextBox").classList.remove("hidden");
+      state.assembled = true; state.placed = false; state.nests = n.nests.slice();
     }).catch(function (e) {
       var items = $("steps").querySelectorAll("li.doing");
       for (var i = 0; i < items.length; i++) items[i].className = "failed";
-      status(e.message || String(e), "err");
+      var stopped = /^Stopped:/.test(e.message || "");
+      status((e.message || String(e)) + (stopped ? "" : "\nThe Log (under More) has the details. Once that's sorted out, press Begin episode assembly again: what's already done is done again safely."), "err");
       log("stopped: " + (e.stack || e.message || e));
-    }).then(function () { state.busy = false; $("btnBegin").disabled = !state.dir; });
+    }).then(function () { state.busy = false; $("btnBegin").disabled = !state.dir; updateSteps(); });
   }
 
   /** The multicam and the program sequence, by the names engine/assemble.js gives them in the template. */
-  function mcNames() { return { mc: state.info.ep + "_mc", main: (state.show ? state.show + "_" : "") + state.info.ep + " (Program)" }; }
+  function mcNames() { var ep = state.info ? state.info.ep : "<ep>"; return { mc: ep + "_mc", main: (state.show ? state.show + "_" : "") + ep + " (Program)" }; }
 
   function place() {
     if (state.busy || !state.info) return;
@@ -172,6 +257,7 @@
       el.className = "status ok";
       el.textContent = n.mc + " is on V1 of " + n.main + " at the start" + (r.removedAudio ? ", without its empty audio" : "") +
         ". Copy V1 and A1–A4 from there into the template's main sequence.";
+      state.placed = true; updateSteps();
       log("placed " + n.mc + " at " + r.placedAt + " s; removed " + r.removedAudio + " empty audio piece(s)");
     }).catch(function (e) {
       el.className = "status err"; el.textContent = e.message;
@@ -203,7 +289,11 @@
     if (!names.length) { var o = document.createElement("option"); o.value = ""; o.textContent = "(none chosen)"; sel.appendChild(o); }
     sel.value = c.state === "ok" ? c.name : "";
     $("lutFolder").textContent = c.state === "ok" ? "From " + c.folder : "";
-    if (c.state === "none") {
+    $("lutFolder").title = c.state === "ok" ? c.file : "";
+    if (!state.show) {
+      st.className = "status";
+      st.textContent = "Open an episode project: the LUT is chosen per show, and the show is read off the project's name.";
+    } else if (c.state === "none") {
       st.className = "status err";
       st.textContent = "Setup: choose the LUT for " + showName() + ". Press Choose LUT… and pick its file (.cube, .3dl, .look or .itx). " +
         "PodGrip remembers it for every " + showName() + " project on this PC.";
@@ -211,7 +301,7 @@
       st.className = "status err";
       st.textContent = "The LUT chosen for " + showName() + " isn't there any more:\n  " + c.file +
         "\nIt may have moved, or the drive may be mapped differently on this PC. Press Choose LUT… and pick it again.";
-    } else if (/^Setup: choose the LUT|^The LUT chosen for/.test(st.textContent)) {
+    } else if (/^Setup: choose the LUT|^The LUT chosen for|^Open an episode project/.test(st.textContent)) {
       st.className = "status"; st.textContent = "";
     }
   }
@@ -232,7 +322,7 @@
     if (!state.LUT.isLut(r.data[0])) { $("lutStatus").className = "status err"; $("lutStatus").textContent = "That isn't a LUT file (.cube, .3dl, .look or .itx)."; return; }
     store(lutKey("lutFile"), r.data[0]);
     log("show LUT for " + showName() + ": " + r.data[0]);
-    fillLuts();
+    fillLuts(); updateSteps();
   }
 
   function wireLuts() {
@@ -241,10 +331,10 @@
     // another LUT from the same folder as the chosen one
     $("lutName").addEventListener("change", function () {
       var c = state.LUT.chosen(lutFile());
-      if (c.state === "ok" && this.value) { store(lutKey("lutFile"), path.join(c.folder, this.value)); fillLuts(); }
+      if (c.state === "ok" && this.value) { store(lutKey("lutFile"), path.join(c.folder, this.value)); fillLuts(); updateSteps(); }
     });
-    $("lutSat").addEventListener("change", function () { store("lutSat", this.value.trim()); });
-    $("lutOnBegin").addEventListener("change", function () { store("lutOnBegin", this.checked); });
+    $("lutSat").addEventListener("change", function () { store("lutSat", this.value.trim()); updateSteps(); });
+    $("lutOnBegin").addEventListener("change", function () { store("lutOnBegin", this.checked); updateSteps(); });
     $("btnLutChoose").addEventListener("click", chooseLut);
     fillLuts();
   }
