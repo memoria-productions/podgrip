@@ -1,6 +1,6 @@
 {
   "name": "podgrip",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "description": "Assembles a complete Classical et cetera episode in Premiere Pro from the shoot files: timecode sync, multicam, camera cut, graphics and outro.",
   "license": "MIT",
   "private": true,
